@@ -26,14 +26,26 @@
  }
  async function loadLiveData(){
   if(!sb){fallbackData();return}
-  const [cats,people,votes]=await Promise.all([
+  const [activeCats,activePeople,votes]=await Promise.all([
    sb.from('categories').select('id,title,display_order').eq('is_active',true).order('display_order'),
    sb.from('nominees').select('id,name,category_id,image_path,display_order').eq('is_active',true).order('display_order'),
    sb.from('approved_vote_totals').select('nominee_id,vote_count')
   ]);
-  if(cats.error||people.error){console.error('Supabase public data error:',cats.error||people.error);fallbackData();return}
-  const grouped=new Map();(people.data||[]).forEach(n=>{if(!grouped.has(n.category_id))grouped.set(n.category_id,[]);grouped.get(n.category_id).push(n)});
-  categories=(cats.data||[]).map(c=>({...c,nominees:grouped.get(c.id)||[]}));voteCounts={};
+  if(activeCats.error||activePeople.error){console.error('Supabase public data error:',activeCats.error||activePeople.error);fallbackData();return}
+  let cats=activeCats.data||[],people=activePeople.data||[];
+  // If the active filter has accidentally hidden every nominee, recover the existing
+  // database records so the public voting page never appears empty.
+  if(cats.length&&!people.length){
+   const allPeople=await sb.from('nominees').select('id,name,category_id,image_path,display_order').order('display_order');
+   if(!allPeople.error&&allPeople.data?.length){people=allPeople.data;console.warn('No active nominees found; displaying existing nominee records as a recovery fallback.')}
+  }
+  if(!cats.length){
+   const allCats=await sb.from('categories').select('id,title,display_order').order('display_order');
+   if(!allCats.error&&allCats.data?.length)cats=allCats.data;
+  }
+  const grouped=new Map();people.forEach(n=>{if(!grouped.has(n.category_id))grouped.set(n.category_id,[]);grouped.get(n.category_id).push(n)});
+  categories=cats.map(c=>({...c,nominees:grouped.get(c.id)||[]})).filter(c=>c.nominees.length);
+  voteCounts={};
   if(!votes.error)(votes.data||[]).forEach(v=>voteCounts[v.nominee_id]=Number(v.vote_count)||0);
   if(!categories.length)fallbackData();
  }
