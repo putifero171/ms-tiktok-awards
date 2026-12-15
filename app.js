@@ -33,12 +33,7 @@
   ]);
   if(activeCats.error||activePeople.error){console.error('Supabase public data error:',activeCats.error||activePeople.error);fallbackData();return}
   let cats=activeCats.data||[],people=activePeople.data||[];
-  // If the active filter has accidentally hidden every nominee, recover the existing
-  // database records so the public voting page never appears empty.
-  if(cats.length&&!people.length){
-   const allPeople=await sb.from('nominees').select('id,name,category_id,image_path,display_order').order('display_order');
-   if(!allPeople.error&&allPeople.data?.length){people=allPeople.data;console.warn('No active nominees found; displaying existing nominee records as a recovery fallback.')}
-  }
+  // Inactive nominees are deliberately excluded from public voting and rankings.
   if(!cats.length){
    const allCats=await sb.from('categories').select('id,title,display_order').order('display_order');
    if(!allCats.error&&allCats.data?.length)cats=allCats.data;
@@ -47,7 +42,7 @@
   categories=cats.map(c=>({...c,nominees:grouped.get(c.id)||[]})).filter(c=>c.nominees.length);
   voteCounts={};
   if(!votes.error)(votes.data||[]).forEach(v=>voteCounts[v.nominee_id]=Number(v.vote_count)||0);
-  if(!categories.length)fallbackData();
+  // A valid database response with no active nominees must remain empty; do not resurrect eliminated records.
  }
  async function loadCeoVideo(){
   if(!sb)return;
