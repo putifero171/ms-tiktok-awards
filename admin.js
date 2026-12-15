@@ -17,6 +17,7 @@
   window.awardsAdminRole=role;
   const fullAccess=['super_admin','admin'].includes(role);
   $('team-panel').classList.toggle('admin-hidden',role!=='super_admin');
+  $('elimination-panel')?.classList.toggle('admin-hidden',!fullAccess);
   $('ceo-video-admin-panel').classList.toggle('admin-hidden',!['super_admin','admin','content_admin'].includes(role));
   ['add-category','save-nominee','delete-nominee','add-nominee'].forEach(id=>$(id).closest('.admin-panel').classList.toggle('admin-hidden',!fullAccess));
   $('submissions-body').closest('.admin-panel').classList.toggle('admin-hidden',!['super_admin','admin','vote_approver'].includes(role));
@@ -73,13 +74,13 @@
   say('sponsor-admin-status','Patrocínio removido.');await loadCategorySponsors();
  });
  async function loadNominees(){
-  const {data,error}=await client.from('nominees').select('id,name,category_id,image_path,display_order').eq('is_active',true).order('display_order');
+  const {data,error}=await client.from('nominees').select('id,name,category_id,image_path,display_order,is_active').order('display_order');
   if(error){say('dashboard-message',error.message);return}nominees=data||[];populateNominees();
  }
  function populateNominees(){
   const cat=$('edit-category').value||categories[0]?.id;
   const list=nominees.filter(n=>n.category_id===cat);
-  $('edit-nominee').innerHTML=list.map(n=>'<option value="'+n.id+'">'+esc(n.name)+'</option>').join('');
+  $('edit-nominee').innerHTML=list.map(n=>'<option value="'+n.id+'">'+esc(n.name)+(n.is_active?'':' — ELIMINADO')+'</option>').join('');
   showSelectedNominee();
  }
  function showSelectedNominee(){const n=nominees.find(x=>x.id===$('edit-nominee').value);$('nominee-name').value=n?.name||''}
@@ -109,6 +110,32 @@
    $('ceo-video-file').value='';
   }catch(error){say('ceo-video-status','Não foi possível carregar: '+error.message)}
   finally{button.disabled=false;button.textContent='CARREGAR VÍDEO DO CEO'}
+ });
+ $('eliminate-under-20')?.addEventListener('click',async()=>{
+  if(!['super_admin','admin'].includes(window.awardsAdminRole))return say('elimination-status','Sem permissões para esta operação.');
+  const button=$('eliminate-under-20');button.disabled=true;say('elimination-status','A calcular votos aprovados...');
+  try{
+   const [peopleResult,votesResult]=await Promise.all([
+    client.from('nominees').select('id,name,category_id,is_active').eq('is_active',true),
+    client.from('approved_vote_totals').select('nominee_id,vote_count')
+   ]);
+   if(peopleResult.error)throw peopleResult.error;
+   if(votesResult.error)throw votesResult.error;
+   const totals=new Map((votesResult.data||[]).map(row=>[row.nominee_id,Number(row.vote_count)||0]));
+   const eliminated=(peopleResult.data||[]).filter(person=>(totals.get(person.id)||0)<20);
+   if(!eliminated.length){say('elimination-status','Nenhum candidato activo tem menos de 20 votos aprovados. Não foi alterado nenhum registo.');return}
+   const preview=eliminated.slice(0,12).map(person=>person.name+' ('+(totals.get(person.id)||0)+')').join(', ')+(eliminated.length>12?' e mais '+(eliminated.length-12):'');
+   if(!confirm('Serão retirados da votação '+eliminated.length+' candidatos com menos de 20 votos aprovados. Os registos e os votos serão preservados.\n\n'+preview+'\n\nConfirmas?')){say('elimination-status','Operação cancelada.');return}
+   const ids=eliminated.map(person=>person.id);let changed=0;
+   for(let i=0;i<ids.length;i+=100){
+    const batch=ids.slice(i,i+100);
+    const {data,error}=await client.from('nominees').update({is_active:false}).in('id',batch).eq('is_active',true).select('id');
+    if(error)throw error;changed+=(data||[]).length;
+   }
+   await loadNominees();
+   say('elimination-status',changed+' candidato(s) retirado(s) da votação por terem menos de 20 votos aprovados. Os registos e os votos foram preservados; os candidatos continuam identificados como ELIMINADO nesta área de administração.');
+  }catch(error){console.error('Bulk nominee elimination:',error);say('elimination-status','Erro ao eliminar candidatos: '+(error.message||'erro desconhecido'))}
+  finally{button.disabled=false}
  });
  $('refresh-submissions')?.addEventListener('click',loadSubmissions);
  $('submissions-body').addEventListener('click',async e=>{
