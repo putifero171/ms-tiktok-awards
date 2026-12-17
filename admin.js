@@ -18,6 +18,8 @@
   const fullAccess=['super_admin','admin'].includes(role);
   $('team-panel').classList.toggle('admin-hidden',role!=='super_admin');
   $('elimination-panel')?.classList.toggle('admin-hidden',!fullAccess);
+  $('vote-correction-panel').classList.toggle('admin-hidden',!fullAccess);
+  correctionReady=false;resetCorrectionResults();say('correction-status','');
   $('ceo-video-admin-panel').classList.toggle('admin-hidden',!['super_admin','admin','content_admin'].includes(role));
   ['add-category','save-nominee','delete-nominee','add-nominee'].forEach(id=>$(id).closest('.admin-panel').classList.toggle('admin-hidden',!fullAccess));
   $('submissions-body').closest('.admin-panel').classList.toggle('admin-hidden',!['super_admin','admin','vote_approver'].includes(role));
@@ -27,6 +29,7 @@
   if(['super_admin','admin','content_admin'].includes(role)) await loadCategorySponsors();
   if(role!=='vote_approver') await loadNominees();
   if(role!=='content_admin'){await loadSubmissions();await loadApprovalAudit();}
+  if(fullAccess)await loadCorrectionHistory();
  }
  async function loadAll(){await loadCategories();await loadNominees();await loadSubmissions()}
  async function loadCategories(){
@@ -75,7 +78,7 @@
  });
  async function loadNominees(){
   const {data,error}=await client.from('nominees').select('id,name,category_id,image_path,display_order,is_active').order('display_order');
-  if(error){say('dashboard-message',error.message);return}nominees=data||[];populateNominees();
+  if(error){say('dashboard-message',error.message);return}nominees=data||[];populateNominees();populateCorrectionSources();
  }
  function populateNominees(){
   const cat=$('edit-category').value||categories[0]?.id;
@@ -195,5 +198,105 @@
   $('team-email').value='';
  });
  $('add-nominee').addEventListener('click',async()=>{const category_id=$('new-category').value,name=$('new-name').value.trim();if(!name)return say('dashboard-message','Escreve o nome do nomeado.');const {error}=await client.from('nominees').insert({category_id,name,display_order:nominees.filter(n=>n.category_id===category_id).length+1});if(error){say('dashboard-message',error.message);return}$('new-name').value='';say('dashboard-message','Nomeado adicionado.');await loadNominees()});
+
+ // Approved vote correction: keep the original paid submission and record the move.
+ $('submissions-body').closest('.admin-panel').insertAdjacentHTML('afterend',"\n<section id=\"vote-correction-panel\" class=\"admin-panel admin-hidden\">\n <h2>Corrigir votos aprovados</h2>\n <p class=\"admin-note\">Transfere uma submissão aprovada para o nomeado e a categoria correctos. A quantidade, o pagamento e o comprovativo são preservados. Só administradores podem efectuar correcções.</p>\n <form id=\"correction-search\" class=\"admin-form\">\n  <label class=\"admin-note\">Nomeado e categoria de origem<select id=\"correction-source\" required></select></label>\n  <label class=\"admin-note\">Quantidade de votos (opcional)<input type=\"number\" id=\"correction-quantity\" min=\"1\" step=\"1\" placeholder=\"Ex.: 10\"></label>\n  <button type=\"submit\" id=\"correction-search-btn\" class=\"admin-btn secondary\">PROCURAR VOTOS APROVADOS</button>\n </form>\n <p id=\"correction-status\" class=\"admin-status\" role=\"status\"></p>\n <div class=\"admin-table-wrap\"><table class=\"admin-table\"><thead><tr><th>DATA DA SUBMISSÃO</th><th>VOTOS</th><th>PAGAMENTO</th><th>EMAIL / REFERÊNCIA</th><th>COMPROVATIVO</th><th>ACÇÃO</th></tr></thead><tbody id=\"correction-results\"><tr><td colspan=\"6\">Escolhe o nomeado de origem e procura.</td></tr></tbody></table></div>\n <div class=\"admin-actions\" style=\"margin-top:12px\">\n  <button type=\"button\" id=\"correction-prev\" class=\"admin-btn secondary\" disabled>ANTERIOR</button>\n  <button type=\"button\" id=\"correction-next\" class=\"admin-btn secondary\" disabled>SEGUINTE</button>\n </div>\n <form id=\"correction-transfer-form\" class=\"admin-form admin-hidden\" style=\"margin-top:20px\">\n  <p id=\"correction-selected\" class=\"admin-status\" style=\"grid-column:1/-1\"></p>\n  <label class=\"admin-note\">Nomeado e categoria de destino<select id=\"correction-target\" required></select></label>\n  <label class=\"admin-note\">Motivo da correcção<input id=\"correction-reason\" type=\"text\" maxlength=\"500\" placeholder=\"Ex.: Categoria incorrecta na submissão\" required></label>\n  <button type=\"submit\" id=\"correction-transfer-btn\" class=\"admin-btn\">TRANSFERIR VOTOS</button>\n </form>\n <h3 style=\"margin-top:28px\">Histórico de correcções</h3>\n <p id=\"correction-history-status\" class=\"admin-status\" role=\"status\"></p>\n <div class=\"admin-actions\"><button type=\"button\" id=\"correction-history-refresh\" class=\"admin-btn secondary\">ACTUALIZAR HISTÓRICO</button></div>\n <div class=\"admin-table-wrap\"><table class=\"admin-table\"><thead><tr><th>DATA</th><th>ORIGEM</th><th>DESTINO</th><th>VOTOS</th><th>MOTIVO / SUBMISSÃO</th><th>ADMIN</th></tr></thead><tbody id=\"correction-history\"></tbody></table></div>\n</section>");
+ let correctionRows=[],correctionSelection=null,correctionPage=0,correctionToken=0,correctionHasNext=false,correctionReady=false,correctionBusy=false,correctionSearching=false;
+ const correctionAllowed=()=>['super_admin','admin'].includes(window.awardsAdminRole);
+ const nomineeLabel=n=>n.name+' — '+(categories.find(c=>c.id===n.category_id)?.title||'Categoria indisponível');
+ const sortedNominees=()=>[...nominees].sort((a,b)=>nomineeLabel(a).localeCompare(nomineeLabel(b),'pt'));
+ function resetCorrectionSelection(){
+  correctionSelection=null;$('correction-transfer-form').classList.add('admin-hidden');
+  $('correction-reason').value='';$('correction-selected').textContent='';
+ }
+ function resetCorrectionResults(){
+  correctionToken++;correctionRows=[];correctionPage=0;correctionHasNext=false;correctionSearching=false;resetCorrectionSelection();
+  $('correction-results').innerHTML='<tr><td colspan="6">Escolhe o nomeado de origem e procura.</td></tr>';
+  updateCorrectionControls();
+ }
+ function updateCorrectionControls(){
+  $('correction-search-btn').disabled=correctionBusy||correctionSearching;
+  $('correction-source').disabled=correctionBusy;$('correction-quantity').disabled=correctionBusy;
+  $('correction-prev').disabled=correctionBusy||correctionSearching||correctionPage===0;
+  $('correction-next').disabled=correctionBusy||correctionSearching||!correctionHasNext;
+  $('correction-target').disabled=correctionBusy;$('correction-reason').disabled=correctionBusy;
+  $('correction-transfer-btn').disabled=correctionBusy||correctionSearching||!correctionReady||!correctionSelection;
+ }
+ function populateCorrectionSources(){
+  const chosen=$('correction-source').value;
+  $('correction-source').innerHTML='<option value="">Escolhe um nomeado</option>'+sortedNominees().map(n=>'<option value="'+esc(n.id)+'">'+esc(nomineeLabel(n)+(n.is_active?'':' (ELIMINADO)'))+'</option>').join('');
+  if(nominees.some(n=>n.id===chosen))$('correction-source').value=chosen;
+ }
+ async function loadCorrectionHistory(){
+  if(!correctionAllowed())return;
+  const {data,error}=await client.from('vote_correction_audit').select('id,corrected_at,corrected_by,submission_id,quantity,old_nominee_name,old_category_title,new_nominee_name,new_category_title,reason').order('corrected_at',{ascending:false}).order('id',{ascending:false}).limit(50);
+  correctionReady=!error;updateCorrectionControls();
+  if(error){
+   say('correction-history-status',(error.code==='PGRST205'||error.code==='42P01')?'A correcção de votos precisa de ser activada no Supabase (vote-correction-migration.sql).':'Não foi possível carregar o histórico: '+error.message);
+   $('correction-history').innerHTML='';return;
+  }
+  say('correction-history-status','');
+  $('correction-history').innerHTML=(data||[]).map(r=>'<tr><td>'+esc(new Date(r.corrected_at).toLocaleString('pt-PT'))+'</td><td>'+esc(r.old_nominee_name)+'<br><small>'+esc(r.old_category_title)+'</small></td><td>'+esc(r.new_nominee_name)+'<br><small>'+esc(r.new_category_title)+'</small></td><td>'+esc(r.quantity)+'</td><td>'+esc(r.reason)+'<br><small>'+esc(r.submission_id)+'</small></td><td><small>'+esc(r.corrected_by)+'</small></td></tr>').join('')||'<tr><td colspan="6">Ainda não existem correcções.</td></tr>';
+ }
+ async function searchCorrections(page=0){
+  if(!correctionAllowed()||correctionBusy)return;
+  const source=$('correction-source').value,qty=$('correction-quantity').value;
+  const sourceNominee=nominees.find(n=>n.id===source);
+  if(!sourceNominee)return say('correction-status','Escolhe o nomeado de origem.');
+  if(qty&&(!Number.isSafeInteger(Number(qty))||Number(qty)<1))return say('correction-status','Indica uma quantidade válida.');
+  let token=++correctionToken;resetCorrectionSelection();correctionRows=[];correctionSearching=true;correctionHasNext=false;updateCorrectionControls();
+  say('correction-status','A procurar submissões aprovadas...');
+  $('correction-results').innerHTML='';
+  try{
+   let query=client.from('vote_submissions').select('id,created_at,quantity,nominee_id,category_id,payment_method,amount,currency,payment_reference,transaction_reference,voter_email,payer_name,proof_path').eq('status','approved').eq('nominee_id',source).eq('category_id',sourceNominee.category_id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*50,page*50+50);
+   if(qty)query=query.eq('quantity',Number(qty));
+   const {data,error}=await query;
+   if(token!==correctionToken)return;
+   if(error)throw error;
+   correctionPage=page;correctionHasNext=(data||[]).length>50;correctionRows=(data||[]).slice(0,50);
+   $('correction-results').innerHTML=correctionRows.map(v=>'<tr><td>'+esc(new Date(v.created_at).toLocaleString('pt-PT'))+'</td><td>'+esc(v.quantity)+'</td><td>'+esc(v.payment_method)+'<br>'+esc(v.amount)+' '+esc(v.currency)+'</td><td>'+esc(v.payer_name||'')+'<br><small>'+esc(v.voter_email||'')+'</small><br><small>'+esc(v.transaction_reference||v.payment_reference||'Sem referência')+'</small><br><small>ID: '+esc(v.id)+'</small></td><td>'+(v.proof_path?'<button type="button" class="admin-btn secondary" data-correction-proof="'+esc(v.id)+'">VER</button>':'—')+'</td><td><button type="button" class="admin-btn" data-correction-select="'+esc(v.id)+'">CORRIGIR</button></td></tr>').join('')||'<tr><td colspan="6">Não foram encontradas submissões aprovadas.</td></tr>';
+   say('correction-status',correctionRows.length+' submissão(ões) nesta página. Confirma a referência e quantidade antes de escolher.');
+  }catch(error){if(token===correctionToken){say('correction-status','Não foi possível procurar: '+(error.message||'erro desconhecido'));$('correction-results').innerHTML='<tr><td colspan="6">Erro ao carregar.</td></tr>'}}
+  finally{if(token===correctionToken){correctionSearching=false;updateCorrectionControls()}}
+ }
+ $('correction-source').addEventListener('change',()=>{resetCorrectionResults();say('correction-status','')});
+ $('correction-quantity').addEventListener('input',()=>{resetCorrectionResults();say('correction-status','')});
+ $('correction-search').addEventListener('submit',e=>{e.preventDefault();searchCorrections(0)});
+ $('correction-prev').addEventListener('click',()=>searchCorrections(Math.max(0,correctionPage-1)));
+ $('correction-next').addEventListener('click',()=>{if(correctionHasNext)searchCorrections(correctionPage+1)});
+ $('correction-history-refresh').addEventListener('click',loadCorrectionHistory);
+ $('correction-results').addEventListener('click',async e=>{
+  if(!correctionAllowed()||correctionBusy)return;
+  const proofId=e.target.dataset.correctionProof,selectedId=e.target.dataset.correctionSelect;
+  const row=correctionRows.find(v=>v.id===(proofId||selectedId));
+  if(!row)return;
+  if(proofId){
+   const {data,error}=await client.storage.from('payment-proofs').createSignedUrl(row.proof_path,90);
+   if(error)return say('correction-status','Erro no comprovativo: '+error.message);
+   window.open(data.signedUrl,'_blank','noopener');return;
+  }
+  resetCorrectionSelection();correctionSelection=row;
+  const old=nominees.find(n=>n.id===row.nominee_id);
+  $('correction-selected').textContent=row.quantity+' voto(s) de '+(old?nomineeLabel(old):row.nominee_id)+' · Submissão '+row.id;
+  $('correction-target').innerHTML='<option value="">Escolhe o destino correcto</option>'+sortedNominees().filter(n=>n.is_active&&n.id!==row.nominee_id).map(n=>'<option value="'+esc(n.id)+'">'+esc(nomineeLabel(n))+'</option>').join('');
+  $('correction-transfer-form').classList.remove('admin-hidden');updateCorrectionControls();
+  $('correction-target').focus();
+ });
+ $('correction-transfer-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!correctionAllowed()||correctionBusy||!correctionReady||!correctionSelection)return;
+  const row=correctionSelection,old=nominees.find(n=>n.id===row.nominee_id),dest=nominees.find(n=>n.id===$('correction-target').value&&n.is_active),reason=$('correction-reason').value.trim();
+  if(!dest||!old||dest.id===old.id||!reason)return say('correction-status','Escolhe o destino correcto e indica o motivo.');
+  if(!confirm('Transferir '+row.quantity+' voto(s)?\n\nDE: '+nomineeLabel(old)+'\nPARA: '+nomineeLabel(dest)+'\n\nO pagamento e a quantidade total não serão alterados.'))return;
+  correctionBusy=true;updateCorrectionControls();say('correction-status','A transferir a submissão...');
+  try{
+   const {data,error}=await client.rpc('admin_transfer_approved_votes',{p_submission_id:row.id,p_expected_nominee_id:row.nominee_id,p_expected_category_id:row.category_id,p_expected_quantity:row.quantity,p_new_nominee_id:dest.id,p_new_category_id:dest.category_id,p_reason:reason});
+   if(error)throw error;
+   const message=row.quantity+' voto(s) transferido(s) de '+nomineeLabel(old)+' para '+nomineeLabel(dest)+'. Correcção #' + data + '.';
+   correctionBusy=false;resetCorrectionResults();await searchCorrections(0);say('correction-status',message);await loadCorrectionHistory();await loadApprovalAudit();
+  }catch(error){say('correction-status','Não foi possível confirmar a correcção: '+(error.message||'erro desconhecido')+'. Actualiza a lista antes de tentar novamente.');resetCorrectionResults()}
+  finally{correctionBusy=false;updateCorrectionControls()}
+ });
+
  currentSession();
 })();
