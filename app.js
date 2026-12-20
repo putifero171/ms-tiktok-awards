@@ -47,18 +47,6 @@
   categories=cats.map(c=>({...c,nominees:shuffled(grouped.get(c.id)||[])})).filter(c=>c.nominees.length);
   // A valid database response with no active nominees must remain empty; do not resurrect eliminated records.
  }
- async function loadCeoVideo(){
-  if(!sb)return;
-  const {data,error}=await sb.storage.from('ceo-message').list('',{limit:20,sortBy:{column:'updated_at',order:'desc'}});
-  if(error){console.warn('CEO video unavailable:',error.message);return}
-  const file=(data||[]).find(item=>item.name==='current.mp4');
-  if(!file)return;
-  const {data:publicFile}=sb.storage.from('ceo-message').getPublicUrl('current.mp4');
-  const video=$('ceo-message-video'),placeholder=$('ceo-video-placeholder');
-  if(!video||!publicFile?.publicUrl)return;
-  video.src=publicFile.publicUrl+'?v='+encodeURIComponent(file.updated_at||file.created_at||Date.now());
-  video.hidden=false;if(placeholder)placeholder.hidden=true;
- }
  // Public category results only; the global total and top-three display stay removed.
  async function refreshCategoryResults(){
   if(!sb||voteTotalsInFlight||document.visibilityState==='hidden')return;
@@ -359,7 +347,6 @@
  loadLiveData().then(async()=>{render();renderAccountLoyaltyNominees();renderFollowedNominees();await refreshCategoryResults()}).catch(e=>{console.error('Live Supabase data unavailable; keeping nominee list visible.',e);render()});
  window.setInterval(refreshCategoryResults,10000);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshCategoryResults()});
- loadCeoVideo().catch(e=>console.error('CEO video could not be loaded.',e));
  const paymentResult=new URLSearchParams(window.location.search).get('payment');
  if(paymentResult==='success'){
   const banner=document.createElement('div');banner.textContent='Pagamento iniciado com sucesso. Os votos só serão adicionados após validação do pagamento pela organização.';
