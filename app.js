@@ -1,6 +1,6 @@
 (() => {
  const fallback=window.AWARD_CATEGORIES||[];
- let categories=[],categorySponsors={},active=0,currentUser=null,followedNomineeIds=new Set(),followOnly=false,selected={category:"",nominee:"",categoryId:null,nomineeId:null},voteCounts={},sb=null;
+ let categories=[],categorySponsors={},active=0,currentUser=null,followedNomineeIds=new Set(),followOnly=false,selected={category:"",nominee:"",categoryId:null,nomineeId:null},sb=null;
  const $=id=>document.getElementById(id);
  const tabs=$('category-tabs'),grid=$('nominee-grid'),title=$('active-title'),count=$('nominee-count'),search=$('search'),empty=$('empty-state'),visible=$('visible-count');
  const modal=$('vote-modal'),qty=$('vote-quantity'),method=$('payment-method'),amount=$('vote-amount'),ref=$('vote-reference'),recipient=$('payment-recipient'),copy=$('copy-reference');
@@ -17,7 +17,13 @@
  }
  const slug=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  try{if(window.supabase&&window.SUPABASE_URL&&window.SUPABASE_PUBLISHABLE_KEY)sb=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_PUBLISHABLE_KEY)}catch(e){console.error(e)}
- function fallbackData(){categories=fallback.map((c,i)=>({id:null,title:c.title,nominees:c.nominees.map((name,j)=>({id:null,name,image_path:null,display_order:j+1}))}));voteCounts={}}
+ // Shuffle once per list load; search, following and switching categories retain this order.
+ function shuffled(items){
+  const result=[...items];
+  for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]]}
+  return result;
+ }
+ function fallbackData(){categories=fallback.map(c=>({id:null,title:c.title,nominees:shuffled(c.nominees.map(name=>({id:null,name,image_path:null})))}))}
  async function loadCategorySponsors(){
   if(!sb){categorySponsors={};return}
   const {data,error}=await sb.from('category_sponsors').select('category_id,sponsor_name,logo_path,website_url').eq('is_active',true);
@@ -26,10 +32,9 @@
  }
  async function loadLiveData(){
   if(!sb){fallbackData();return}
-  const [activeCats,activePeople,votes]=await Promise.all([
+  const [activeCats,activePeople]=await Promise.all([
    sb.from('categories').select('id,title,display_order').eq('is_active',true).order('display_order'),
-   sb.from('nominees').select('id,name,category_id,image_path,display_order').eq('is_active',true).order('display_order'),
-   sb.from('approved_vote_totals').select('nominee_id,vote_count')
+   sb.from('nominees').select('id,name,category_id,image_path').eq('is_active',true)
   ]);
   if(activeCats.error||activePeople.error){console.error('Supabase public data error:',activeCats.error||activePeople.error);fallbackData();return}
   let cats=activeCats.data||[],people=activePeople.data||[];
@@ -39,9 +44,7 @@
    if(!allCats.error&&allCats.data?.length)cats=allCats.data;
   }
   const grouped=new Map();people.forEach(n=>{if(!grouped.has(n.category_id))grouped.set(n.category_id,[]);grouped.get(n.category_id).push(n)});
-  categories=cats.map(c=>({...c,nominees:grouped.get(c.id)||[]})).filter(c=>c.nominees.length);
-  voteCounts={};
-  if(!votes.error)(votes.data||[]).forEach(v=>voteCounts[v.nominee_id]=Number(v.vote_count)||0);
+  categories=cats.map(c=>({...c,nominees:shuffled(grouped.get(c.id)||[])})).filter(c=>c.nominees.length);
   // A valid database response with no active nominees must remain empty; do not resurrect eliminated records.
  }
  async function loadCeoVideo(){
@@ -55,22 +58,6 @@
   if(!video||!publicFile?.publicUrl)return;
   video.src=publicFile.publicUrl+'?v='+encodeURIComponent(file.updated_at||file.created_at||Date.now());
   video.hidden=false;if(placeholder)placeholder.hidden=true;
- }
- let rankingRefreshInFlight=false;
- async function refreshApprovedRanking(){
-  if(!sb||rankingRefreshInFlight||document.visibilityState==='hidden')return;
-  rankingRefreshInFlight=true;
-  try{
-   const {data,error}=await sb.from('approved_vote_totals').select('nominee_id,vote_count');
-   if(error)throw error;
-   const latest={};
-   (data||[]).forEach(v=>latest[v.nominee_id]=Number(v.vote_count)||0);
-   voteCounts=latest;
-   render();
-   const status=document.querySelector('.ranking-status');
-   if(status)status.textContent='AO VIVO';
-  }catch(error){console.warn('Ranking refresh failed:',error)}
-  finally{rankingRefreshInFlight=false}
  }
  function imageUrl(path){return path&&sb?sb.storage.from('nominee-images').getPublicUrl(path).data.publicUrl:''}
  function openVote(category,person){if(Date.now()>=new Date('2026-12-27T23:59:59+00:00').getTime()){const closedStatus=$('vote-submit-status');if(closedStatus)closedStatus.textContent='A votação encerrou a 27 de Dezembro de 2026.';return}selected={category:category.title,nominee:person.name,categoryId:category.id,nomineeId:person.id};$('vote-nominee').textContent=person.name;$('vote-category').textContent=category.title;qty.value=1;$('voter-email').value='';$('payer-name').value='';$('transaction-reference').value='';$('payment-proof').value='';$('vote-submit-status').textContent='';$('submit-vote').disabled=!sb||!person.id;updatePayment();modal.hidden=false;document.body.classList.add('modal-open')}
@@ -152,11 +139,10 @@
   if(count)count.textContent=String(followedNomineeIds.size);
   if(!followedNomineeIds.size){root.innerHTML='<p class="account-empty">Ainda não segues nenhum nomeado. Explora as categorias e toca em SEGUIR num candidato.</p>';return}
   const entries=[];
-  categories.forEach(category=>{
-   const ranked=category.nominees.map(person=>({person,votes:Number(voteCounts[person.id])||0})).sort((a,b)=>b.votes-a.votes||a.person.name.localeCompare(b.person.name,'pt'));
-   ranked.forEach((entry,index)=>{if(followedNomineeIds.has(entry.person.id))entries.push({category,...entry,position:index+1})});
-  });
-  root.innerHTML=entries.map(entry=>'<article class="followed-nominee-row"><div class="followed-nominee-rank">#'+String(entry.position).padStart(2,'0')+'</div><div class="followed-nominee-info"><strong>'+escapeAccountText(entry.person.name)+'</strong><span>'+escapeAccountText(entry.category.title)+'</span></div><div class="followed-nominee-votes">'+entry.votes.toLocaleString('pt-PT')+' votos</div><button type="button" class="followed-remove" data-unfollow="'+entry.person.id+'">A SEGUIR ✓</button></article>').join('');
+  categories.forEach(category=>category.nominees.forEach(person=>{
+   if(followedNomineeIds.has(person.id))entries.push({category,person});
+  }));
+  root.innerHTML=entries.map(entry=>'<article class="followed-nominee-row"><div class="followed-nominee-info"><strong>'+escapeAccountText(entry.person.name)+'</strong><span>'+escapeAccountText(entry.category.title)+'</span></div><button type="button" class="followed-remove" data-unfollow="'+escapeAccountText(entry.person.id)+'">A SEGUIR ✓</button></article>').join('')||'<p class="account-empty">Nenhum nomeado seguido está actualmente disponível.</p>';
  }
  function renderAccountNotifications(result){
   const root=$('account-notifications-list'),button=$('notifications-mark-read');if(!root)return;
@@ -245,21 +231,20 @@
   if(error){status.textContent='Não foi possível utilizar o voucher: '+error.message;console.error('Loyalty redemption:',error);button.disabled=false;return}
   status.textContent='Voucher utilizado! Foram atribuídos 3 votos grátis ao nomeado escolhido.';
   await loadAccountHistory();
-  if(data?.success)refreshApprovedRanking().catch(()=>{});
  }
  function escapeAccountText(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
  async function syncAccount(session){
   currentUser=session?.user||null;
   const auth=$('account-auth'),dashboard=$('account-dashboard');if(!auth||!dashboard)return;
   auth.hidden=!!currentUser;dashboard.hidden=!currentUser;
-  if(!currentUser)return;
+  if(!currentUser){followedNomineeIds=new Set();followOnly=false;render();renderFollowedNominees();return}
   // Supabase has restored the OAuth session; now safely clean the token fragment and show the account section.
   window.history.replaceState({},'',window.location.pathname+'#minha-conta');
   const accountSection=$('minha-conta');if(accountSection)accountSection.scrollIntoView({behavior:'smooth',block:'start'});
   const displayName=currentUser.user_metadata?.username||currentUser.user_metadata?.full_name||currentUser.email||'Membro';
   $('account-user-email').textContent=currentUser.email||'';
   $('account-welcome').textContent='Bem-vindo, '+displayName;
-  await loadAccountHistory();
+  await Promise.all([loadAccountHistory(),loadFollowedNominees()]);render();renderFollowedNominees();
  }
  async function initAccount(){
   if(!sb)return;
@@ -292,29 +277,6 @@
   const {data:{session}}=await sb.auth.getSession();
   await syncAccount(session);
  }
- function renderOverallTop3(){
-  const container=$('overall-top-grid');if(!container)return;
-  const all=[];
-  categories.forEach(category=>category.nominees.forEach((person,index)=>{
-   if(!person.id)return;
-   all.push({person,category,votes:Number(voteCounts[person.id])||0,index});
-  }));
-  all.sort((a,b)=>b.votes-a.votes||a.person.name.localeCompare(b.person.name,'pt'));
-  const top=all.slice(0,3);
-  if(!top.length){container.innerHTML='<p class="overall-top-empty">O ranking geral ficará disponível quando os primeiros votos forem aprovados.</p>';return}
-  container.innerHTML='';
-  top.forEach((entry,index)=>{
-   const card=document.createElement('article');card.className='overall-top-card overall-top-rank-'+(index+1);
-   const rank=document.createElement('span');rank.className='overall-top-rank';rank.textContent='#'+(index+1);
-   const photoUrl=imageUrl(entry.person.image_path);
-   if(photoUrl){const img=document.createElement('img');img.className='overall-top-photo';img.src=photoUrl;img.alt='Fotografia de '+entry.person.name;img.loading='lazy';img.onerror=()=>img.remove();card.appendChild(img)}
-   const details=document.createElement('div');details.className='overall-top-details';
-   const name=document.createElement('h3');name.textContent=entry.person.name;
-   const category=document.createElement('p');category.className='overall-top-category';category.textContent=entry.category.title;
-   const votes=document.createElement('strong');votes.className='overall-top-votes';votes.textContent=entry.votes.toLocaleString('pt-PT')+' votos';
-   details.append(name,category,votes);card.prepend(rank);card.appendChild(details);container.appendChild(card);
-  });
- }
  function renderTabs(){tabs.innerHTML='';categories.forEach((c,i)=>{const b=document.createElement('button');b.className='category-tab'+(i===active?' active':'');b.innerHTML='<span class="tab-no">'+String(i+1).padStart(2,'0')+'</span>'+c.title;b.addEventListener('click',()=>{active=i;render()});tabs.appendChild(b)})}
 
  function renderCategorySponsor(category){
@@ -334,10 +296,10 @@
   if(!categories.length){title.textContent='Sem nomeados disponíveis';grid.innerHTML='';count.textContent='0 NOMEADOS';empty.hidden=false;return}
   active=Math.min(active,categories.length-1);const q=slug(search.value.trim()),cat=categories[active];title.textContent=cat.title;
   renderCategorySponsor(cat);
-  const items=cat.nominees.map((person,i)=>({person,i,votes:voteCounts[person.id]||0})).filter(x=>!q||slug(x.person.name).includes(q)||slug(cat.title).includes(q));
-  items.sort((a,b)=>b.votes-a.votes||a.i-b.i);const visibleItems=followOnly?items.filter(x=>followedNomineeIds.has(x.person.id)):items;grid.innerHTML='';
-  visibleItems.forEach((x,pos)=>{const p=x.person,card=document.createElement('article');card.className='nominee-card ranking-card';const no=document.createElement('div');no.className='nominee-index';no.textContent='#'+String(pos+1).padStart(2,'0');const star=document.createElement('span');star.className='nominee-star';star.textContent='✦';const url=imageUrl(p.image_path);if(url){const img=document.createElement('img');img.className='nominee-photo';img.src=url;img.alt='Fotografia de '+p.name;img.loading='lazy';img.onerror=()=>img.remove();card.appendChild(img)}const name=document.createElement('div');name.className='nominee-name';name.textContent=p.name;const votes=document.createElement('div');votes.className='nominee-votes';votes.innerHTML='<strong>'+x.votes.toLocaleString('pt-PT')+'</strong><span>VOTOS</span>';const follow=document.createElement('button');follow.className='nominee-follow-button'+(followedNomineeIds.has(p.id)?' is-following':'');follow.type='button';follow.textContent=followedNomineeIds.has(p.id)?'A SEGUIR ✓':'＋ SEGUIR';follow.setAttribute('aria-pressed',String(followedNomineeIds.has(p.id)));follow.addEventListener('click',()=>toggleFollowNominee(p.id,follow));const vote=document.createElement('button');vote.className='nominee-vote-button';vote.type='button';vote.textContent='VOTAR';vote.addEventListener('click',()=>openVote(cat,p));card.append(no,star,name,votes,follow,vote);grid.appendChild(card)});
-  count.textContent=visibleItems.length+(followOnly?' A SEGUIR':' NOMEADOS');empty.hidden=visibleItems.length!==0;if(followOnly&&visibleItems.length===0)empty.textContent='Ainda não segues nomeados nesta categoria.';else empty.textContent='Não encontrámos resultados. Experimenta outra pesquisa.';visible.textContent=String(categories.length).padStart(2,'0');renderTabs();const total=Object.values(voteCounts).reduce((a,b)=>a+b,0);const el=$('total-votes');if(el)el.textContent=total.toLocaleString('pt-PT');renderOverallTop3();
+  const items=cat.nominees.filter(person=>!q||slug(person.name).includes(q)||slug(cat.title).includes(q));
+  const visibleItems=followOnly?items.filter(person=>followedNomineeIds.has(person.id)):items;grid.innerHTML='';
+  visibleItems.forEach(p=>{const card=document.createElement('article');card.className='nominee-card ranking-card';const star=document.createElement('span');star.className='nominee-star';star.textContent='✦';const url=imageUrl(p.image_path);if(url){const img=document.createElement('img');img.className='nominee-photo';img.src=url;img.alt='Fotografia de '+p.name;img.loading='lazy';img.onerror=()=>img.remove();card.appendChild(img)}const name=document.createElement('div');name.className='nominee-name';name.textContent=p.name;const follow=document.createElement('button');follow.className='nominee-follow-button'+(followedNomineeIds.has(p.id)?' is-following':'');follow.type='button';follow.textContent=followedNomineeIds.has(p.id)?'A SEGUIR ✓':'＋ SEGUIR';follow.setAttribute('aria-pressed',String(followedNomineeIds.has(p.id)));follow.addEventListener('click',()=>toggleFollowNominee(p.id,follow));const vote=document.createElement('button');vote.className='nominee-vote-button';vote.type='button';vote.textContent='VOTAR';vote.addEventListener('click',()=>openVote(cat,p));card.append(star,name,follow,vote);grid.appendChild(card)});
+  count.textContent=visibleItems.length+(followOnly?' A SEGUIR':' NOMEADOS');empty.hidden=visibleItems.length!==0;if(followOnly&&visibleItems.length===0)empty.textContent='Ainda não segues nomeados nesta categoria.';else empty.textContent='Não encontrámos resultados. Experimenta outra pesquisa.';visible.textContent=String(categories.length).padStart(2,'0');renderTabs();
  }
  async function submitVote(){
   const button=$('submit-vote'),status=$('vote-submit-status'),file=$('payment-proof').files[0],email=$('voter-email').value.trim(),payerName=$('payer-name').value.trim(),transaction=$('transaction-reference').value.trim();
@@ -373,10 +335,8 @@
  initAccount().catch(error=>console.error('Account initialisation failed:',error));
  updateBlackFridayTimer();setInterval(updateBlackFridayTimer,1000);
  fallbackData();render();
- loadLiveData().then(()=>render()).catch(e=>{console.error('Live Supabase data unavailable; keeping nominee list visible.',e);render()});
+ loadLiveData().then(()=>{render();renderAccountLoyaltyNominees();renderFollowedNominees()}).catch(e=>{console.error('Live Supabase data unavailable; keeping nominee list visible.',e);render()});
  loadCeoVideo().catch(e=>console.error('CEO video could not be loaded.',e));
- window.setInterval(refreshApprovedRanking,10000);
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshApprovedRanking()});
  const paymentResult=new URLSearchParams(window.location.search).get('payment');
  if(paymentResult==='success'){
   const banner=document.createElement('div');banner.textContent='Pagamento iniciado com sucesso. Os votos só serão adicionados após validação do pagamento pela organização.';

@@ -18,6 +18,8 @@
   const fullAccess=['super_admin','admin'].includes(role);
   $('team-panel').classList.toggle('admin-hidden',role!=='super_admin');
   $('elimination-panel')?.classList.toggle('admin-hidden',!fullAccess);
+  $('private-results-panel')?.classList.toggle('admin-hidden',!fullAccess);
+  privateResultRows=[]; renderPrivateResults();
   $('vote-correction-panel').classList.toggle('admin-hidden',!fullAccess);
   correctionReady=false;resetCorrectionResults();say('correction-status','');
   $('ceo-video-admin-panel').classList.toggle('admin-hidden',!['super_admin','admin','content_admin'].includes(role));
@@ -29,7 +31,7 @@
   if(['super_admin','admin','content_admin'].includes(role)) await loadCategorySponsors();
   if(role!=='vote_approver') await loadNominees();
   if(role!=='content_admin'){await loadSubmissions();await loadApprovalAudit();}
-  if(fullAccess)await loadCorrectionHistory();
+  if(fullAccess){await loadCorrectionHistory();await loadPrivateResults();}
  }
  async function loadAll(){await loadCategories();await loadNominees();await loadSubmissions()}
  async function loadCategories(){
@@ -120,7 +122,7 @@
   try{
    const [peopleResult,votesResult]=await Promise.all([
     client.from('nominees').select('id,name,category_id,is_active').eq('is_active',true),
-    client.from('approved_vote_totals').select('nominee_id,vote_count')
+    getAdminVoteTotals()
    ]);
    if(peopleResult.error)throw peopleResult.error;
    if(votesResult.error)throw votesResult.error;
@@ -135,7 +137,7 @@
     const {data,error}=await client.from('nominees').update({is_active:false}).in('id',batch).eq('is_active',true).select('id');
     if(error)throw error;changed+=(data||[]).length;
    }
-   await loadNominees();
+   await loadNominees();await loadPrivateResults();
    say('elimination-status',changed+' candidato(s) retirado(s) da votação por terem menos de 20 votos aprovados. Os registos e os votos foram preservados; os candidatos continuam identificados como ELIMINADO nesta área de administração.');
   }catch(error){console.error('Bulk nominee elimination:',error);say('elimination-status','Erro ao eliminar candidatos: '+(error.message||'erro desconhecido'))}
   finally{button.disabled=false}
@@ -155,7 +157,7 @@
     if(!audit.ok)throw new Error(payload.error||'Não foi possível registar o IP.');
    }catch(auditError){console.error('Approval IP audit:',auditError);say('dashboard-message','Voto aprovado, mas não foi possível registar IP/localização: '+auditError.message);await loadSubmissions();await loadApprovalAudit();return}
   }
-  say('dashboard-message','Submissão '+(approve?'aprovada e IP registado.':'rejeitada.'));await loadSubmissions();if(approve)await loadApprovalAudit();
+  say('dashboard-message','Submissão '+(approve?'aprovada e IP registado.':'rejeitada.'));await loadSubmissions();if(approve){await loadApprovalAudit();if(privateResultsAllowed())await loadPrivateResults();}
  });
  $('save-nominee').addEventListener('click',async()=>{
   const id=$('edit-nominee').value,n=nominees.find(x=>x.id===id);if(!n)return;
@@ -293,10 +295,45 @@
    const {data,error}=await client.rpc('admin_transfer_approved_votes',{p_submission_id:row.id,p_expected_nominee_id:row.nominee_id,p_expected_category_id:row.category_id,p_expected_quantity:row.quantity,p_new_nominee_id:dest.id,p_new_category_id:dest.category_id,p_reason:reason});
    if(error)throw error;
    const message=row.quantity+' voto(s) transferido(s) de '+nomineeLabel(old)+' para '+nomineeLabel(dest)+'. Correcção #' + data + '.';
-   correctionBusy=false;resetCorrectionResults();await searchCorrections(0);say('correction-status',message);await loadCorrectionHistory();await loadApprovalAudit();
+   correctionBusy=false;resetCorrectionResults();await searchCorrections(0);say('correction-status',message);await loadCorrectionHistory();await loadApprovalAudit();await loadPrivateResults();
   }catch(error){say('correction-status','Não foi possível confirmar a correcção: '+(error.message||'erro desconhecido')+'. Actualiza a lista antes de tentar novamente.');resetCorrectionResults()}
   finally{correctionBusy=false;updateCorrectionControls()}
  });
+
+
+ let privateResultRows=[];
+ const privateResultsAllowed=()=>['super_admin','admin'].includes(window.awardsAdminRole);
+ async function getAdminVoteTotals(){
+  const result=await client.rpc('admin_get_private_vote_totals');
+  // Keep administration operational until the Supabase security migration is installed.
+  if(result.error&&['PGRST202','42883'].includes(result.error.code))return client.from('approved_vote_totals').select('nominee_id,vote_count');
+  return result;
+ }
+ function renderPrivateResults(){
+  const root=$('private-results-body');if(!root)return;
+  if(!privateResultsAllowed()){root.innerHTML='';say('private-results-total','');return}
+  const chosen=$('private-results-category').value;
+  root.innerHTML=privateResultRows.filter(r=>!chosen||r.category_id===chosen).map(r=>'<tr><td>'+esc(r.category)+'</td><td>'+esc(r.name)+'</td><td>'+r.votes.toLocaleString('pt-PT')+'</td><td>'+(r.is_active?'ACTIVO':'ELIMINADO')+'</td></tr>').join('')||'<tr><td colspan="4">Sem resultados disponíveis.</td></tr>';
+ }
+ async function loadPrivateResults(){
+  if(!privateResultsAllowed()||!$('private-results-panel'))return;
+  const button=$('refresh-private-results');button.disabled=true;say('private-results-status','A carregar resultados...');
+  try{
+   const [totals,people,cats]=await Promise.all([getAdminVoteTotals(),client.from('nominees').select('id,name,category_id,is_active'),client.from('categories').select('id,title,display_order').order('display_order')]);
+   if(totals.error||people.error||cats.error)throw totals.error||people.error||cats.error;
+   if(!privateResultsAllowed())return;
+   const map=new Map((totals.data||[]).map(v=>[v.nominee_id,Number(v.vote_count)||0]));
+   const cMap=new Map((cats.data||[]).map(c=>[c.id,c]));
+   privateResultRows=(people.data||[]).map(n=>({...n,category:cMap.get(n.category_id)?.title||'Categoria indisponível',categoryOrder:cMap.get(n.category_id)?.display_order??9999,votes:map.get(n.id)||0})).sort((a,b)=>a.categoryOrder-b.categoryOrder||a.category.localeCompare(b.category,'pt')||b.votes-a.votes||a.name.localeCompare(b.name,'pt'));
+   const select=$('private-results-category'),chosen=select.value;select.innerHTML='<option value="">Todas as categorias</option>'+(cats.data||[]).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.title)+'</option>').join('');
+   if(cMap.has(chosen))select.value=chosen;
+   say('private-results-total','Total confirmado (inclui vouchers e nomeados eliminados): '+[...map.values()].reduce((a,b)=>a+b,0).toLocaleString('pt-PT')+' votos');
+   say('private-results-status','');renderPrivateResults();
+  }catch(error){privateResultRows=[];say('private-results-total','');renderPrivateResults();say('private-results-status','Não foi possível carregar os resultados: '+(error.message||'erro desconhecido'))}
+  finally{button.disabled=false}
+ }
+ $('refresh-private-results')?.addEventListener('click',loadPrivateResults);
+ $('private-results-category')?.addEventListener('change',renderPrivateResults);
 
  currentSession();
 })();
