@@ -296,3 +296,9 @@
 .elimination-notice p{margin:5px 0 0;color:#f5f1e9;font-size:13px;line-height:1.65}
 .elimination-notice p strong{color:#fff}
 @media(max-width:760px){.elimination-notice{margin:18px 6vw 22px;padding:16px;gap:12px}.elimination-notice-icon{width:34px;height:34px;flex-basis:34px}.elimination-notice p{font-size:11px}}
+
+/* Category voting totals sit above the action buttons on every screen. */
+.ranking-card .nominee-votes{position:static;inset:auto;display:flex;align-items:baseline;gap:7px;margin:10px 0 0;color:var(--gold)}
+.ranking-card .nominee-votes strong{font:700 19px var(--display);color:var(--cyan)}
+.ranking-card .nominee-votes span{font-size:9px;letter-spacing:.12em}
+.ranking-card .nominee-index{margin:0 0 7px}

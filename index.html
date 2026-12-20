@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#08090d"><meta name="description" content="MS TikTok PALOP Awards 2026 — celebração dos criadores, talentos e personalidades digitais dos países de língua portuguesa.">
   <title>MS TikTok PALOP Awards 2026</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css"><script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="styles.css?v=category-results-20261220"><script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body>
   <section id="launch-gate" class="launch-gate" aria-live="polite">
@@ -54,7 +54,7 @@
 
     <section class="elimination-notice" role="status" aria-label="Aviso importante sobre a votação">
       <span class="elimination-notice-icon" aria-hidden="true">!</span>
-      <div><span class="eyebrow">AVISO IMPORTANTE</span><p>Os resultados estarão reservados até ao anúncio oficial dos vencedores.</p></div>
+      <div><span class="eyebrow">AVISO IMPORTANTE</span><p>Os votos confirmados são apresentados por categoria. Os vencedores serão anunciados oficialmente na gala.</p></div>
     </section>
 
     <section class="loyalty-inline-banner" aria-labelledby="loyalty-inline-title">
@@ -90,9 +90,9 @@
       <div class="category-tabs" id="category-tabs" aria-label="Categorias"></div>
       <div class="category-sponsor-area" id="category-sponsor-area" aria-live="polite"></div>
       <div class="nominee-heading"><div><span class="eyebrow">CATEGORIA EM DESTAQUE</span><h3 id="active-title">Personalidade do Ano</h3></div><span class="nominee-count" id="nominee-count">11 NOMEADOS</span></div>
-      <div class="ranking-caption"><span>NOMEADOS DA CATEGORIA</span><span>ORDEM ALEATÓRIA</span></div><div class="nominee-filter-row"><button id="follow-filter" type="button">FILTRAR: A SEGUIR</button><span>Segue os teus favoritos para encontrares os seus perfis.</span></div><div class="nominee-grid" id="nominee-grid"></div>
+      <div class="ranking-caption"><span>RANKING DA CATEGORIA</span><span id="category-votes-status" aria-live="polite">A CARREGAR VOTOS CONFIRMADOS</span></div><div class="nominee-filter-row"><button id="follow-filter" type="button">FILTRAR: A SEGUIR</button><span>Segue os teus favoritos para encontrares os seus perfis.</span></div><div class="nominee-grid" id="nominee-grid"></div>
       <div class="empty-state" id="empty-state" hidden>Não encontrámos resultados. Experimenta outra pesquisa.</div>
-      <div class="vote-notice"><span class="notice-icon">✦</span><div><b>Votação aberta — validação manual</b><p>Escolhe um nomeado, efectua o pagamento e envia o comprovativo. Os votos são contabilizados depois da confirmação pela organização. Os resultados não são apresentados publicamente.</p></div><span class="notice-tag">VOTAÇÃO ABERTA</span></div>
+      <div class="vote-notice"><span class="notice-icon">✦</span><div><b>Votação aberta — validação manual</b><p>Escolhe um nomeado, efectua o pagamento e envia o comprovativo. Os votos são contabilizados depois da confirmação pela organização. Consulta os votos confirmados de cada categoria.</p></div><span class="notice-tag">VOTAÇÃO ABERTA</span></div>
     </section>
     <section class="payment-guide" id="voting-info">
       <div class="eyebrow">COMO PARTICIPAR</div>
@@ -208,7 +208,7 @@
     </section>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="nominees.js"></script>
-  <script src="app.js?v=20261220-secret-results"></script>
+  <script src="app.js?v=category-results-20261220"></script>
 
   <script>
   (() => {

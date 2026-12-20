@@ -1,6 +1,6 @@
 (() => {
  const fallback=window.AWARD_CATEGORIES||[];
- let categories=[],categorySponsors={},active=0,currentUser=null,followedNomineeIds=new Set(),followOnly=false,selected={category:"",nominee:"",categoryId:null,nomineeId:null},sb=null;
+ let categories=[],categorySponsors={},active=0,currentUser=null,followedNomineeIds=new Set(),followOnly=false,selected={category:"",nominee:"",categoryId:null,nomineeId:null},sb=null,voteCounts=null,voteTotalsInFlight=false;
  const $=id=>document.getElementById(id);
  const tabs=$('category-tabs'),grid=$('nominee-grid'),title=$('active-title'),count=$('nominee-count'),search=$('search'),empty=$('empty-state'),visible=$('visible-count');
  const modal=$('vote-modal'),qty=$('vote-quantity'),method=$('payment-method'),amount=$('vote-amount'),ref=$('vote-reference'),recipient=$('payment-recipient'),copy=$('copy-reference');
@@ -58,6 +58,23 @@
   if(!video||!publicFile?.publicUrl)return;
   video.src=publicFile.publicUrl+'?v='+encodeURIComponent(file.updated_at||file.created_at||Date.now());
   video.hidden=false;if(placeholder)placeholder.hidden=true;
+ }
+ // Public category results only; the global total and top-three display stay removed.
+ async function refreshCategoryResults(){
+  if(!sb||voteTotalsInFlight||document.visibilityState==='hidden')return;
+  voteTotalsInFlight=true;
+  try{
+   const {data,error}=await sb.from('approved_vote_totals').select('nominee_id,vote_count');
+   if(error)throw error;
+   const latest=new Map((data||[]).map(v=>[v.nominee_id,Number(v.vote_count)||0]));
+   const changed=!voteCounts||latest.size!==voteCounts.size||[...latest].some(([id,n])=>voteCounts.get(id)!==n);
+   voteCounts=latest;
+   const status=$('category-votes-status');if(status)status.textContent='VOTOS CONFIRMADOS';
+   if(changed)render();
+  }catch(error){
+   console.warn('Resultados por categoria indisponíveis:',error);
+   const status=$('category-votes-status');if(status)status.textContent=voteCounts?'VOTOS CONFIRMADOS · ÚLTIMA ACTUALIZAÇÃO':'RESULTADOS TEMPORARIAMENTE INDISPONÍVEIS';
+  }finally{voteTotalsInFlight=false}
  }
  function imageUrl(path){return path&&sb?sb.storage.from('nominee-images').getPublicUrl(path).data.publicUrl:''}
  function openVote(category,person){if(Date.now()>=new Date('2026-12-27T23:59:59+00:00').getTime()){const closedStatus=$('vote-submit-status');if(closedStatus)closedStatus.textContent='A votação encerrou a 27 de Dezembro de 2026.';return}selected={category:category.title,nominee:person.name,categoryId:category.id,nomineeId:person.id};$('vote-nominee').textContent=person.name;$('vote-category').textContent=category.title;qty.value=1;$('voter-email').value='';$('payer-name').value='';$('transaction-reference').value='';$('payment-proof').value='';$('vote-submit-status').textContent='';$('submit-vote').disabled=!sb||!person.id;updatePayment();modal.hidden=false;document.body.classList.add('modal-open')}
@@ -231,6 +248,7 @@
   if(error){status.textContent='Não foi possível utilizar o voucher: '+error.message;console.error('Loyalty redemption:',error);button.disabled=false;return}
   status.textContent='Voucher utilizado! Foram atribuídos 3 votos grátis ao nomeado escolhido.';
   await loadAccountHistory();
+  if(data?.success)refreshCategoryResults().catch(()=>{});
  }
  function escapeAccountText(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
  async function syncAccount(session){
@@ -296,9 +314,12 @@
   if(!categories.length){title.textContent='Sem nomeados disponíveis';grid.innerHTML='';count.textContent='0 NOMEADOS';empty.hidden=false;return}
   active=Math.min(active,categories.length-1);const q=slug(search.value.trim()),cat=categories[active];title.textContent=cat.title;
   renderCategorySponsor(cat);
-  const items=cat.nominees.filter(person=>!q||slug(person.name).includes(q)||slug(cat.title).includes(q));
-  const visibleItems=followOnly?items.filter(person=>followedNomineeIds.has(person.id)):items;grid.innerHTML='';
-  visibleItems.forEach(p=>{const card=document.createElement('article');card.className='nominee-card ranking-card';const star=document.createElement('span');star.className='nominee-star';star.textContent='✦';const url=imageUrl(p.image_path);if(url){const img=document.createElement('img');img.className='nominee-photo';img.src=url;img.alt='Fotografia de '+p.name;img.loading='lazy';img.onerror=()=>img.remove();card.appendChild(img)}const name=document.createElement('div');name.className='nominee-name';name.textContent=p.name;const follow=document.createElement('button');follow.className='nominee-follow-button'+(followedNomineeIds.has(p.id)?' is-following':'');follow.type='button';follow.textContent=followedNomineeIds.has(p.id)?'A SEGUIR ✓':'＋ SEGUIR';follow.setAttribute('aria-pressed',String(followedNomineeIds.has(p.id)));follow.addEventListener('click',()=>toggleFollowNominee(p.id,follow));const vote=document.createElement('button');vote.className='nominee-vote-button';vote.type='button';vote.textContent='VOTAR';vote.addEventListener('click',()=>openVote(cat,p));card.append(star,name,follow,vote);grid.appendChild(card)});
+  const available=voteCounts!==null&&cat.nominees.every(person=>!!person.id);
+  const ranked=cat.nominees.map(person=>({person,votes:available?(voteCounts.get(person.id)||0):null}));
+  if(available)ranked.sort((a,b)=>b.votes-a.votes||a.person.name.localeCompare(b.person.name,'pt'));
+  const items=ranked.map((item,index)=>({...item,position:index+1})).filter(({person})=>!q||slug(person.name).includes(q)||slug(cat.title).includes(q));
+  const visibleItems=followOnly?items.filter(({person})=>followedNomineeIds.has(person.id)):items;grid.innerHTML='';
+  visibleItems.forEach(({person:p,votes:confirmedVotes,position})=>{const card=document.createElement('article');card.className='nominee-card ranking-card';const star=document.createElement('span');star.className='nominee-star';star.textContent='✦';const url=imageUrl(p.image_path);if(url){const img=document.createElement('img');img.className='nominee-photo';img.src=url;img.alt='Fotografia de '+p.name;img.loading='lazy';img.onerror=()=>img.remove();card.appendChild(img)}const name=document.createElement('div');name.className='nominee-name';name.textContent=p.name;const follow=document.createElement('button');follow.className='nominee-follow-button'+(followedNomineeIds.has(p.id)?' is-following':'');follow.type='button';follow.textContent=followedNomineeIds.has(p.id)?'A SEGUIR ✓':'＋ SEGUIR';follow.setAttribute('aria-pressed',String(followedNomineeIds.has(p.id)));follow.addEventListener('click',()=>toggleFollowNominee(p.id,follow));const vote=document.createElement('button');vote.className='nominee-vote-button';vote.type='button';vote.textContent='VOTAR';vote.addEventListener('click',()=>openVote(cat,p));const tally=document.createElement('div');tally.className='nominee-votes';const total=document.createElement('strong');total.textContent=confirmedVotes===null?'—':confirmedVotes.toLocaleString('pt-PT');const label=document.createElement('span');label.textContent='VOTOS';tally.append(total,label);if(available){const rank=document.createElement('div');rank.className='nominee-index';rank.textContent='#'+String(position).padStart(2,'0');card.prepend(rank)}card.append(star,name,tally,follow,vote);grid.appendChild(card)});
   count.textContent=visibleItems.length+(followOnly?' A SEGUIR':' NOMEADOS');empty.hidden=visibleItems.length!==0;if(followOnly&&visibleItems.length===0)empty.textContent='Ainda não segues nomeados nesta categoria.';else empty.textContent='Não encontrámos resultados. Experimenta outra pesquisa.';visible.textContent=String(categories.length).padStart(2,'0');renderTabs();
  }
  async function submitVote(){
@@ -335,7 +356,9 @@
  initAccount().catch(error=>console.error('Account initialisation failed:',error));
  updateBlackFridayTimer();setInterval(updateBlackFridayTimer,1000);
  fallbackData();render();
- loadLiveData().then(()=>{render();renderAccountLoyaltyNominees();renderFollowedNominees()}).catch(e=>{console.error('Live Supabase data unavailable; keeping nominee list visible.',e);render()});
+ loadLiveData().then(async()=>{render();renderAccountLoyaltyNominees();renderFollowedNominees();await refreshCategoryResults()}).catch(e=>{console.error('Live Supabase data unavailable; keeping nominee list visible.',e);render()});
+ window.setInterval(refreshCategoryResults,10000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshCategoryResults()});
  loadCeoVideo().catch(e=>console.error('CEO video could not be loaded.',e));
  const paymentResult=new URLSearchParams(window.location.search).get('payment');
  if(paymentResult==='success'){
