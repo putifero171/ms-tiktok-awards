@@ -47,7 +47,7 @@
   categories=cats.map(c=>({...c,nominees:shuffled(grouped.get(c.id)||[])})).filter(c=>c.nominees.length);
   // A valid database response with no active nominees must remain empty; do not resurrect eliminated records.
  }
- // Public category results only; the global total and top-three display stay removed.
+ // Refresh the approved vote totals used for the category and overall rankings.
  async function refreshCategoryResults(){
   if(!sb||voteTotalsInFlight||document.visibilityState==='hidden')return;
   voteTotalsInFlight=true;
@@ -62,6 +62,7 @@
   }catch(error){
    console.warn('Resultados por categoria indisponíveis:',error);
    const status=$('category-votes-status');if(status)status.textContent=voteCounts?'VOTOS CONFIRMADOS · ÚLTIMA ACTUALIZAÇÃO':'RESULTADOS TEMPORARIAMENTE INDISPONÍVEIS';
+   if(!voteCounts){const overall=$('overall-top-grid');if(overall)overall.textContent='Resultados temporariamente indisponíveis.';}
   }finally{voteTotalsInFlight=false}
  }
  function imageUrl(path){return path&&sb?sb.storage.from('nominee-images').getPublicUrl(path).data.publicUrl:''}
@@ -298,7 +299,41 @@
   if(sponsor.website_url){const link=document.createElement('a');link.href=sponsor.website_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='VISITAR ↗';card.appendChild(link)}
   host.appendChild(card);
  }
+
+ function renderOverallRanking(){
+  const top=$('overall-top-grid'),body=$('overall-ranking-body'),full=$('overall-full-ranking'),total=$('total-votes');
+  if(total)total.textContent=voteCounts?[...voteCounts.values()].reduce((sum,votes)=>sum+votes,0).toLocaleString('pt-PT'):'—';
+  if(!top||!body||!full)return;
+  const people=categories.flatMap(category=>category.nominees.filter(person=>!!person.id).map(person=>({category,person,votes:voteCounts?.get(person.id)||0})));
+  if(!voteCounts||!people.length){
+   top.textContent=voteCounts?'Não existem nomeados activos.':'A carregar resultados confirmados...';
+   full.hidden=true;body.innerHTML='';return;
+  }
+  people.sort((a,b)=>b.votes-a.votes||a.person.name.localeCompare(b.person.name,'pt')||a.category.title.localeCompare(b.category.title,'pt')||String(a.person.id).localeCompare(String(b.person.id)));
+  top.innerHTML='';
+  people.slice(0,3).forEach((entry,index)=>{
+   const card=document.createElement('article');card.className='overall-top-card overall-top-rank-'+(index+1);
+   const rank=document.createElement('span');rank.className='overall-top-rank';rank.textContent='#'+(index+1);
+   card.appendChild(rank);
+   const url=imageUrl(entry.person.image_path);
+   if(url){const img=document.createElement('img');img.className='overall-top-photo';img.src=url;img.alt='Fotografia de '+entry.person.name;img.loading='lazy';img.onerror=()=>img.remove();card.appendChild(img)}
+   const details=document.createElement('div');details.className='overall-top-details';
+   const name=document.createElement('h3');name.textContent=entry.person.name;
+   const category=document.createElement('p');category.className='overall-top-category';category.textContent=entry.category.title;
+   const votes=document.createElement('strong');votes.className='overall-top-votes';votes.textContent=entry.votes.toLocaleString('pt-PT')+' votos';
+   details.append(name,category,votes);card.appendChild(details);top.appendChild(card);
+  });
+  body.innerHTML='';
+  people.forEach((entry,index)=>{
+   const row=document.createElement('tr');
+   [ '#'+(index+1),entry.person.name,entry.category.title,entry.votes.toLocaleString('pt-PT') ].forEach(value=>{const cell=document.createElement('td');cell.textContent=value;row.appendChild(cell)});
+   body.appendChild(row);
+  });
+  full.hidden=false;
+ }
+
  function render(){
+  renderOverallRanking();
   if(!categories.length){title.textContent='Sem nomeados disponíveis';grid.innerHTML='';count.textContent='0 NOMEADOS';empty.hidden=false;return}
   active=Math.min(active,categories.length-1);const q=slug(search.value.trim()),cat=categories[active];title.textContent=cat.title;
   renderCategorySponsor(cat);

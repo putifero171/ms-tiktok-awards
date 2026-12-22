@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#08090d"><meta name="description" content="MS TikTok PALOP Awards 2026 — celebração dos criadores, talentos e personalidades digitais dos países de língua portuguesa.">
   <title>MS TikTok PALOP Awards 2026</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=category-results-20261220"><script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="styles.css?v=overall-ranking-20261222"><script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body>
   <section id="launch-gate" class="launch-gate" aria-live="polite">
@@ -35,7 +35,7 @@
   </section>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
   <header class="topbar"><a class="brand" href="#"><img class="brand-logo" src="/marcelo-palop-transparent-optimized.png" alt="MS TikTok PALOP Awards 2026"><span>MS <b>TIKTOK AWARDS</b><small>PALOP · 2026</small></span></a>
-    <nav><a href="#home">Início</a><a href="#categories">Categorias</a><a href="#about">Sobre</a><a href="#minha-conta">Minha conta</a></nav>
+    <nav><a href="#home">Início</a><a href="#ranking-geral">Ranking</a><a href="#categories">Categorias</a><a href="#about">Sobre</a><a href="#minha-conta">Minha conta</a></nav>
     <a class="top-cta" href="#categories">Ver nomeados <span>↗</span></a><button class="menu-toggle" aria-label="Abrir menu">☰</button>
   </header>
   <main>
@@ -54,7 +54,7 @@
 
     <section class="elimination-notice" role="status" aria-label="Aviso importante sobre a votação">
       <span class="elimination-notice-icon" aria-hidden="true">!</span>
-      <div><span class="eyebrow">AVISO IMPORTANTE</span><p>Os votos confirmados são apresentados por categoria. Os vencedores serão anunciados oficialmente na gala.</p></div>
+      <div><span class="eyebrow">AVISO IMPORTANTE</span><p>Os votos confirmados são apresentados no ranking geral e por categoria. Os vencedores serão anunciados oficialmente na gala.</p></div>
     </section>
 
     <section class="loyalty-inline-banner" aria-labelledby="loyalty-inline-title">
@@ -72,13 +72,24 @@
       <div class="black-friday-copy"><span class="black-friday-kicker">⚡ MEGA BLACK FRIDAY · PROMOÇÃO FLASH</span><h2 id="black-friday-title">100 VOTOS <span>€50</span></h2><p>Ou <strong>50.000 Kz</strong> · 50% de desconto · Oferta válida durante 24 horas.</p></div>
       <div class="black-friday-action"><div class="black-friday-count-label">A PROMOÇÃO TERMINA EM</div><div class="black-friday-timer" id="black-friday-timer">24:00:00</div><a href="#categories" class="black-friday-cta">APROVEITAR PROMOÇÃO ↗</a></div>
     </section>
-    <section class="ranking-overview" aria-label="Estado da votação" style="grid-template-columns:1fr"><div class="ranking-stat" style="text-align:center"><strong id="public-voting-status" role="status">VOTAÇÃO ABERTA</strong></div></section>
+    <section class="ranking-overview voting-overview" aria-label="Estado e total da votação"><div class="ranking-stat"><span class="eyebrow">TOTAL DE VOTOS CONFIRMADOS</span><strong id="total-votes" aria-live="polite">—</strong><small>Inclui todos os votos aprovados e vouchers utilizados</small></div><div class="ranking-stat"><span class="eyebrow">ESTADO</span><strong id="public-voting-status" role="status">VOTAÇÃO ABERTA</strong></div></section>
     <section class="awards-countdowns" aria-labelledby="awards-countdown-title">
       <div class="awards-countdown-heading"><div class="eyebrow">A CONTAGEM DECRESCENTE COMEÇOU</div><h2 id="awards-countdown-title">A caminho da <span class="gradient-text">grande noite.</span></h2><p>Última oportunidade para apoiar os teus nomeados. A votação encerra no dia da gala.</p></div>
       <div class="awards-countdown-grid">
         <article class="awards-countdown-card voting-countdown-card"><span class="countdown-label">ENCERRAMENTO DA VOTAÇÃO</span><h3>O teu voto conta até 27 de Dezembro</h3><div class="awards-timer" id="voting-end-countdown"><div><strong data-unit="days">00</strong><span>DIAS</span></div><i>:</i><div><strong data-unit="hours">00</strong><span>HORAS</span></div><i>:</i><div><strong data-unit="minutes">00</strong><span>MINUTOS</span></div><i>:</i><div><strong data-unit="seconds">00</strong><span>SEGUNDOS</span></div></div><p class="countdown-foot" id="voting-end-status">VOTAÇÃO ABERTA ATÉ 27 DE DEZEMBRO DE 2026 · 23:59 (LONDRES)</p></article>
         <article class="awards-countdown-card gala-countdown-card"><span class="countdown-label">A NOITE DOS VENCEDORES</span><h3>MS TikTok PALOP Awards Gala</h3><div class="gala-date"><strong>27</strong><span>DEZEMBRO<br>2026</span></div><div class="awards-timer gala-timer" id="gala-day-countdown"><div><strong data-unit="days">00</strong><span>DIAS</span></div><i>:</i><div><strong data-unit="hours">00</strong><span>HORAS</span></div><i>:</i><div><strong data-unit="minutes">00</strong><span>MINUTOS</span></div><i>:</i><div><strong data-unit="seconds">00</strong><span>SEGUNDOS</span></div></div><p class="countdown-foot" id="gala-countdown-status">CONTAGEM ATÉ AO DIA DA GALA · HORÁRIO A ANUNCIAR</p></article>
       </div>
+    </section>
+    <section class="overall-top-section" id="ranking-geral" aria-labelledby="overall-top-title">
+      <div class="section-heading"><div><div class="eyebrow">TODAS AS CATEGORIAS</div><h2 id="overall-top-title">Ranking <span class="gradient-text">geral.</span></h2></div><p>Os nomeados mais votados nesta edição, entre todas as categorias.</p></div>
+      <div class="overall-top-grid" id="overall-top-grid" aria-live="polite"><p class="overall-top-empty">A carregar resultados confirmados...</p></div>
+      <details class="overall-full-ranking" id="overall-full-ranking" hidden>
+        <summary>VER RANKING GERAL COMPLETO</summary>
+        <div class="overall-ranking-table-wrap"><table class="overall-ranking-table">
+          <thead><tr><th scope="col">POSIÇÃO</th><th scope="col">NOMEADO</th><th scope="col">CATEGORIA</th><th scope="col">VOTOS</th></tr></thead><tbody id="overall-ranking-body"></tbody>
+        </table></div>
+      </details>
+      <p class="overall-top-footnote">Classificação com base nos votos confirmados dos nomeados activos. Cada nomeação é contabilizada na respectiva categoria.</p>
     </section>
     <section class="categories-section" id="categories">
       <div class="section-heading"><div><div class="eyebrow">A CORRIDA COMEÇA AQUI</div><h2>As <span class="gradient-text">categorias.</span></h2></div><p>Explora cada categoria e conhece as personalidades nomeadas para esta edição.</p></div>
@@ -204,7 +215,7 @@
     </section>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="nominees.js"></script>
-  <script src="app.js?v=category-results-no-ceo"></script>
+  <script src="app.js?v=overall-ranking-20261222"></script>
 
   <script>
   (() => {
