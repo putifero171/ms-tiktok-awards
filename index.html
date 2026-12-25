@@ -74,9 +74,9 @@
     </section>
     <section class="ranking-overview voting-overview" aria-label="Estado e total da votação"><div class="ranking-stat"><span class="eyebrow">TOTAL DE VOTOS CONFIRMADOS</span><strong id="total-votes" aria-live="polite">—</strong><small>Inclui todos os votos aprovados e vouchers utilizados</small></div><div class="ranking-stat"><span class="eyebrow">ESTADO</span><strong id="public-voting-status" role="status">VOTAÇÃO ABERTA</strong></div></section>
     <section class="awards-countdowns" aria-labelledby="awards-countdown-title">
-      <div class="awards-countdown-heading"><div class="eyebrow">A CONTAGEM DECRESCENTE COMEÇOU</div><h2 id="awards-countdown-title">A caminho da <span class="gradient-text">grande noite.</span></h2><p>Última oportunidade para apoiar os teus nomeados. A votação encerra no dia da gala.</p></div>
-      <div class="awards-countdown-grid">
-        <article class="awards-countdown-card voting-countdown-card"><span class="countdown-label">ENCERRAMENTO DA VOTAÇÃO</span><h3>O teu voto conta até 27 de Dezembro</h3><div class="awards-timer" id="voting-end-countdown"><div><strong data-unit="days">00</strong><span>DIAS</span></div><i>:</i><div><strong data-unit="hours">00</strong><span>HORAS</span></div><i>:</i><div><strong data-unit="minutes">00</strong><span>MINUTOS</span></div><i>:</i><div><strong data-unit="seconds">00</strong><span>SEGUNDOS</span></div></div><p class="countdown-foot" id="voting-end-status">VOTAÇÃO ABERTA ATÉ 27 DE DEZEMBRO DE 2026 · 23:59 (LONDRES)</p></article>
+      <div class="awards-countdown-heading"><div class="eyebrow">A CONTAGEM DECRESCENTE COMEÇOU</div><h2 id="awards-countdown-title">A caminho da <span class="gradient-text">grande noite.</span></h2><p>A contagem decrescente para a noite dos vencedores.</p></div>
+      <div class="awards-countdown-grid" style="grid-template-columns:minmax(0,1fr);max-width:650px;margin-inline:auto">
+
         <article class="awards-countdown-card gala-countdown-card"><span class="countdown-label">A NOITE DOS VENCEDORES</span><h3>MS TikTok PALOP Awards Gala</h3><div class="gala-date"><strong>27</strong><span>DEZEMBRO<br>2026</span></div><div class="awards-timer gala-timer" id="gala-day-countdown"><div><strong data-unit="days">00</strong><span>DIAS</span></div><i>:</i><div><strong data-unit="hours">00</strong><span>HORAS</span></div><i>:</i><div><strong data-unit="minutes">00</strong><span>MINUTOS</span></div><i>:</i><div><strong data-unit="seconds">00</strong><span>SEGUNDOS</span></div></div><p class="countdown-foot" id="gala-countdown-status">CONTAGEM ATÉ AO DIA DA GALA · HORÁRIO A ANUNCIAR</p></article>
       </div>
     </section>
@@ -275,11 +275,9 @@
       return remaining;
     };
     function updateAwardsCountdowns() {
-      const votingRemaining = updateTimer(votingEndsAt, 'voting-end-countdown');
+      const votingRemaining = Math.max(0, votingEndsAt - Date.now());
       updateTimer(galaDayStartsAt, 'gala-day-countdown');
       if (votingRemaining <= 0) {
-        const status = document.getElementById('voting-end-status');
-        if (status) status.textContent = 'VOTAÇÃO ENCERRADA · OBRIGADO POR FAZERES PARTE DESTA EDIÇÃO';
         document.body.classList.add('awards-voting-closed');
         const publicStatus = document.getElementById('public-voting-status');
         if (publicStatus) publicStatus.textContent = 'VOTAÇÃO ENCERRADA';
