@@ -7,7 +7,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=overall-ranking-20261222"><script src="https://unpkg.com/lucide@latest"></script>
 </head>
-<body>
+<body class="awards-voting-closed">
   <section id="launch-gate" class="launch-gate" aria-live="polite">
     <div class="launch-gate-glow"></div>
     <div class="launch-gate-content">
@@ -72,7 +72,7 @@
       <div class="black-friday-copy"><span class="black-friday-kicker">⚡ MEGA BLACK FRIDAY · PROMOÇÃO FLASH</span><h2 id="black-friday-title">100 VOTOS <span>€50</span></h2><p>Ou <strong>50.000 Kz</strong> · 50% de desconto · Oferta válida durante 24 horas.</p></div>
       <div class="black-friday-action"><div class="black-friday-count-label">A PROMOÇÃO TERMINA EM</div><div class="black-friday-timer" id="black-friday-timer">24:00:00</div><a href="#categories" class="black-friday-cta">APROVEITAR PROMOÇÃO ↗</a></div>
     </section>
-    <section class="ranking-overview voting-overview" aria-label="Estado e total da votação"><div class="ranking-stat"><span class="eyebrow">TOTAL DE VOTOS CONFIRMADOS</span><strong id="total-votes" aria-live="polite">—</strong><small>Inclui todos os votos aprovados e vouchers utilizados</small></div><div class="ranking-stat"><span class="eyebrow">ESTADO</span><strong id="public-voting-status" role="status">VOTAÇÃO ABERTA</strong></div></section>
+    <section class="ranking-overview voting-overview" aria-label="Estado e total da votação"><div class="ranking-stat"><span class="eyebrow">TOTAL DE VOTOS CONFIRMADOS</span><strong id="total-votes" aria-live="polite">—</strong><small>Inclui todos os votos aprovados e vouchers utilizados</small></div><div class="ranking-stat"><span class="eyebrow">ESTADO</span><strong id="public-voting-status" role="status">VOTAÇÃO ENCERRADA</strong></div></section>
     <section class="awards-countdowns" aria-labelledby="awards-countdown-title">
       <div class="awards-countdown-heading"><div class="eyebrow">A CONTAGEM DECRESCENTE COMEÇOU</div><h2 id="awards-countdown-title">A caminho da <span class="gradient-text">grande noite.</span></h2><p>A contagem decrescente para a noite dos vencedores.</p></div>
       <div class="awards-countdown-grid" style="grid-template-columns:minmax(0,1fr);max-width:650px;margin-inline:auto">
@@ -99,9 +99,9 @@
       <div class="nominee-heading"><div><span class="eyebrow">CATEGORIA EM DESTAQUE</span><h3 id="active-title">Personalidade do Ano</h3></div><span class="nominee-count" id="nominee-count">11 NOMEADOS</span></div>
       <div class="ranking-caption"><span>RANKING DA CATEGORIA</span><span id="category-votes-status" aria-live="polite">A CARREGAR VOTOS CONFIRMADOS</span></div><div class="nominee-filter-row"><button id="follow-filter" type="button">FILTRAR: A SEGUIR</button><span>Segue os teus favoritos para encontrares os seus perfis.</span></div><div class="nominee-grid" id="nominee-grid"></div>
       <div class="empty-state" id="empty-state" hidden>Não encontrámos resultados. Experimenta outra pesquisa.</div>
-      <div class="vote-notice"><span class="notice-icon">✦</span><div><b id="public-vote-notice-title">Votação aberta — validação manual</b><p id="public-vote-notice-copy">Escolhe um nomeado, efectua o pagamento e envia o comprovativo. Os votos são contabilizados depois da confirmação pela organização. Consulta os votos confirmados de cada categoria.</p></div><span class="notice-tag" id="public-vote-notice-tag">VOTAÇÃO ABERTA</span></div>
+      <div class="vote-notice"><span class="notice-icon">✦</span><div><b id="public-vote-notice-title">Votação encerrada</b><p id="public-vote-notice-copy">Obrigado por fazeres parte desta edição. Já não são aceites novas submissões nem vouchers.</p></div><span class="notice-tag" id="public-vote-notice-tag">VOTAÇÃO ENCERRADA</span></div>
     </section>
-    <section class="payment-guide" id="voting-info">
+    <section class="payment-guide" id="voting-info" hidden>
       <div class="eyebrow">COMO PARTICIPAR</div>
       <h2>Como <span class="gradient-text">votar.</span></h2>
       <p class="payment-intro">O teu voto apoia o teu nomeado favorito. Cada voto tem o valor de <strong>1 €</strong> ou <strong>1.000 Kz</strong>, conforme o método de pagamento.</p>
@@ -215,7 +215,7 @@
     </section>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="nominees.js"></script>
-  <script src="app.js?v=voting-close-2250"></script>
+  <script src="app.js?v=voting-closed-251226"></script>
 
   <script>
   (() => {
@@ -254,8 +254,8 @@
       }
     });
     const pad = n => String(n).padStart(2, '0');
-    // London time: GMT (UTC+0) on 27 December 2026.
-    const votingEndsAt = new Date('2026-12-27T22:50:00+00:00').getTime();
+    // London time: GMT (UTC+0) on 25 December 2026.
+    const votingEndsAt = new Date('2026-12-25T22:50:00+00:00').getTime();
     const galaDayStartsAt = new Date('2026-12-27T00:00:00+00:00').getTime();
     const updateTimer = (target, id) => {
       const root = document.getElementById(id);

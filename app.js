@@ -5,8 +5,9 @@
  const tabs=$('category-tabs'),grid=$('nominee-grid'),title=$('active-title'),count=$('nominee-count'),search=$('search'),empty=$('empty-state'),visible=$('visible-count');
  const modal=$('vote-modal'),qty=$('vote-quantity'),method=$('payment-method'),amount=$('vote-amount'),ref=$('vote-reference'),recipient=$('payment-recipient'),copy=$('copy-reference');
  const bulkOffer=$('bulk-offer'),bulkSave=$('bulk-savings'),blackFridayOffer=$('black-friday-offer'),bulkPicker=$('bulk-pack-picker'),bulkPackCount=$('bulk-pack-count');
- const VOTING_ENDS_AT=new Date('2026-12-27T22:50:00+00:00').getTime();
- const votingClosed=()=>Date.now()>=VOTING_ENDS_AT;
+ const VOTING_ENDS_AT=new Date('2026-12-25T22:50:00+00:00').getTime();
+ const VOTING_FORCE_CLOSED=true;
+ const votingClosed=()=>VOTING_FORCE_CLOSED||Date.now()>=VOTING_ENDS_AT;
  const CLOSED_MESSAGE='A votação está encerrada. Já não são aceites novos votos nem vouchers.';
  const BLACK_FRIDAY_END=new Date('2026-11-16T20:48:00+00:00').getTime();
  function blackFridayActive(){return Date.now()<BLACK_FRIDAY_END;}

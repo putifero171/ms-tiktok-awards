@@ -1,5 +1,5 @@
--- Automatic closure: 27 December 2026, 22:50 Lisbon time (22:50 UTC).
--- Run once before the deadline in the Supabase SQL Editor.
+-- Automatic closure: 25 December 2026, 22:50 Lisbon time (22:50 UTC).
+-- Run now in the Supabase SQL Editor.
 -- This closes voting on the database clock, even for outdated/open browser tabs.
 BEGIN;
 
@@ -11,7 +11,7 @@ AS $function$
 DECLARE
   received_at timestamptz := clock_timestamp();
 BEGIN
-  IF received_at >= timestamptz '2026-12-27 22:50:00+00' THEN
+  IF received_at >= timestamptz '2026-12-25 22:50:00+00' THEN
     RAISE EXCEPTION 'Votação encerrada. Já não são aceites novos votos ou vouchers.'
       USING ERRCODE = '23514';
   END IF;
@@ -43,7 +43,7 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
   IF NEW.status = 'approved' AND OLD.status IS DISTINCT FROM 'approved'
-     AND (OLD.created_at IS NULL OR OLD.created_at >= timestamptz '2026-12-27 22:50:00+00') THEN
+     AND (OLD.created_at IS NULL OR OLD.created_at >= timestamptz '2026-12-25 22:50:00+00') THEN
     RAISE EXCEPTION 'Submissão recebida após o encerramento da votação.'
       USING ERRCODE = '23514';
   END IF;
