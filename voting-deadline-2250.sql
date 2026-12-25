@@ -8,13 +8,15 @@ RETURNS trigger
 LANGUAGE plpgsql
 SET search_path TO ''
 AS $function$
+DECLARE
+  received_at timestamptz := clock_timestamp();
 BEGIN
-  IF clock_timestamp() >= timestamptz '2026-12-27 22:50:00+00' THEN
+  IF received_at >= timestamptz '2026-12-27 22:50:00+00' THEN
     RAISE EXCEPTION 'Votação encerrada. Já não são aceites novos votos ou vouchers.'
       USING ERRCODE = '23514';
   END IF;
   -- Always record the trusted receipt time, not a client-supplied timestamp.
-  NEW.created_at := clock_timestamp();
+  NEW.created_at := received_at;
   RETURN NEW;
 END;
 $function$;
