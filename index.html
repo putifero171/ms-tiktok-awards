@@ -99,7 +99,7 @@
       <div class="nominee-heading"><div><span class="eyebrow">CATEGORIA EM DESTAQUE</span><h3 id="active-title">Personalidade do Ano</h3></div><span class="nominee-count" id="nominee-count">11 NOMEADOS</span></div>
       <div class="ranking-caption"><span>RANKING DA CATEGORIA</span><span id="category-votes-status" aria-live="polite">A CARREGAR VOTOS CONFIRMADOS</span></div><div class="nominee-filter-row"><button id="follow-filter" type="button">FILTRAR: A SEGUIR</button><span>Segue os teus favoritos para encontrares os seus perfis.</span></div><div class="nominee-grid" id="nominee-grid"></div>
       <div class="empty-state" id="empty-state" hidden>Não encontrámos resultados. Experimenta outra pesquisa.</div>
-      <div class="vote-notice"><span class="notice-icon">✦</span><div><b>Votação aberta — validação manual</b><p>Escolhe um nomeado, efectua o pagamento e envia o comprovativo. Os votos são contabilizados depois da confirmação pela organização. Consulta os votos confirmados de cada categoria.</p></div><span class="notice-tag">VOTAÇÃO ABERTA</span></div>
+      <div class="vote-notice"><span class="notice-icon">✦</span><div><b id="public-vote-notice-title">Votação aberta — validação manual</b><p id="public-vote-notice-copy">Escolhe um nomeado, efectua o pagamento e envia o comprovativo. Os votos são contabilizados depois da confirmação pela organização. Consulta os votos confirmados de cada categoria.</p></div><span class="notice-tag" id="public-vote-notice-tag">VOTAÇÃO ABERTA</span></div>
     </section>
     <section class="payment-guide" id="voting-info">
       <div class="eyebrow">COMO PARTICIPAR</div>
@@ -215,7 +215,7 @@
     </section>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="nominees.js"></script>
-  <script src="app.js?v=overall-ranking-20261222"></script>
+  <script src="app.js?v=voting-close-2250"></script>
 
   <script>
   (() => {
@@ -255,7 +255,7 @@
     });
     const pad = n => String(n).padStart(2, '0');
     // London time: GMT (UTC+0) on 27 December 2026.
-    const votingEndsAt = new Date('2026-12-27T23:59:59+00:00').getTime();
+    const votingEndsAt = new Date('2026-12-27T22:50:00+00:00').getTime();
     const galaDayStartsAt = new Date('2026-12-27T00:00:00+00:00').getTime();
     const updateTimer = (target, id) => {
       const root = document.getElementById(id);

@@ -159,7 +159,7 @@ BEGIN
     RAISE EXCEPTION 'Authentication required';
   END IF;
 
-  IF statement_timestamp() >= timestamptz '2026-12-27 23:59:59+00' THEN
+  IF statement_timestamp() >= timestamptz '2026-12-27 22:50:00+00' THEN
     RAISE EXCEPTION 'Voting is closed. Loyalty vouchers can no longer be redeemed.';
   END IF;
 

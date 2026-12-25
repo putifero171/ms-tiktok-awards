@@ -5,6 +5,9 @@
  const tabs=$('category-tabs'),grid=$('nominee-grid'),title=$('active-title'),count=$('nominee-count'),search=$('search'),empty=$('empty-state'),visible=$('visible-count');
  const modal=$('vote-modal'),qty=$('vote-quantity'),method=$('payment-method'),amount=$('vote-amount'),ref=$('vote-reference'),recipient=$('payment-recipient'),copy=$('copy-reference');
  const bulkOffer=$('bulk-offer'),bulkSave=$('bulk-savings'),blackFridayOffer=$('black-friday-offer'),bulkPicker=$('bulk-pack-picker'),bulkPackCount=$('bulk-pack-count');
+ const VOTING_ENDS_AT=new Date('2026-12-27T22:50:00+00:00').getTime();
+ const votingClosed=()=>Date.now()>=VOTING_ENDS_AT;
+ const CLOSED_MESSAGE='A votação está encerrada. Já não são aceites novos votos nem vouchers.';
  const BLACK_FRIDAY_END=new Date('2026-11-16T20:48:00+00:00').getTime();
  function blackFridayActive(){return Date.now()<BLACK_FRIDAY_END;}
  function priceFor(quantity,euros){if(quantity===100&&blackFridayActive())return euros?50:50000;const regular=euros?quantity:quantity*1000;return quantity>=10&&quantity<=50&&quantity%10===0?quantity*(euros?0.8:800):regular;}
@@ -66,7 +69,7 @@
   }finally{voteTotalsInFlight=false}
  }
  function imageUrl(path){return path&&sb?sb.storage.from('nominee-images').getPublicUrl(path).data.publicUrl:''}
- function openVote(category,person){if(Date.now()>=new Date('2026-12-27T23:59:59+00:00').getTime()){const closedStatus=$('vote-submit-status');if(closedStatus)closedStatus.textContent='A votação encerrou a 27 de Dezembro de 2026.';return}selected={category:category.title,nominee:person.name,categoryId:category.id,nomineeId:person.id};$('vote-nominee').textContent=person.name;$('vote-category').textContent=category.title;qty.value=1;$('voter-email').value='';$('payer-name').value='';$('transaction-reference').value='';$('payment-proof').value='';$('vote-submit-status').textContent='';$('submit-vote').disabled=!sb||!person.id;updatePayment();modal.hidden=false;document.body.classList.add('modal-open')}
+ function openVote(category,person){if(votingClosed()){syncVotingClosure();return}selected={category:category.title,nominee:person.name,categoryId:category.id,nomineeId:person.id};$('vote-nominee').textContent=person.name;$('vote-category').textContent=category.title;qty.value=1;$('voter-email').value='';$('payer-name').value='';$('transaction-reference').value='';$('payment-proof').value='';$('vote-submit-status').textContent='';$('submit-vote').disabled=!sb||!person.id;updatePayment();modal.hidden=false;document.body.classList.add('modal-open')}
  window.__awardsOpenVote=openVote;window.__awardsUpdatePayment=updatePayment;window.__awardsAppReady=true;
  function closeVote(){modal.hidden=true;document.body.classList.remove('modal-open')}
  function updatePayment(){
@@ -214,7 +217,7 @@
   rewardSelect.innerHTML=rewards.length?rewards.map(r=>'<option value="'+r.id+'">Voucher de 3 votos · marco '+Number(r.milestone_votes)+' votos</option>').join(''):'<option value="">Sem vouchers disponíveis</option>';
   rewardSelect.disabled=!rewards.length;
   renderAccountLoyaltyNominees();
-  redeemButton.disabled=!rewards.length||!$('account-loyalty-nominee').value;
+  redeemButton.disabled=votingClosed()||!rewards.length||!$('account-loyalty-nominee').value;
   if(!rows.length){history.innerHTML='<p class="account-empty">Ainda não tens votos aprovados associados a esta conta.</p>';return}
   history.innerHTML=rows.map(row=>{const date=new Date(row.created_at).toLocaleDateString('pt-PT',{day:'2-digit',month:'short',year:'numeric'});const money=row.currency==='EUR'?'€'+Number(row.amount).toLocaleString('pt-PT'):(Number(row.amount).toLocaleString('pt-PT')+' Kz');return '<article class="account-history-row"><div class="account-history-main"><strong>'+escapeAccountText(row.nominee?.name||'Nomeado')+'</strong><span>'+escapeAccountText(row.category?.title||'Categoria')+' · '+date+'</span></div><div class="account-history-meta"><b>'+Number(row.quantity)+' votos</b><span>'+money+'</span></div></article>'}).join('');
  }
@@ -226,15 +229,16 @@
   }));
   select.innerHTML=options.length?'<option value="">Selecciona um nomeado</option>'+options.join(''):'<option value="">Não existem nomeados disponíveis</option>';
   if(current&&select.querySelector('option[value="'+current+'"]'))select.value=current;
-  const button=$('account-loyalty-redeem');if(button)button.disabled=!$('account-loyalty-reward')?.value||!select.value;
+  const button=$('account-loyalty-redeem');if(button)button.disabled=votingClosed()||!$('account-loyalty-reward')?.value||!select.value;
  }
  async function redeemLoyaltyReward(){
   const rewardId=$('account-loyalty-reward')?.value,nomineeSelect=$('account-loyalty-nominee'),nomineeId=nomineeSelect?.value,status=$('account-loyalty-status'),button=$('account-loyalty-redeem');
+  if(votingClosed()){syncVotingClosure();if(status)status.textContent=CLOSED_MESSAGE;return}
   const selectedOption=nomineeSelect?.selectedOptions?.[0],categoryId=selectedOption?.dataset.category;
   if(!rewardId||!nomineeId||!categoryId||!currentUser)return;
   button.disabled=true;status.textContent='A validar o teu voucher...';
   const {data,error}=await sb.rpc('redeem_my_loyalty_reward',{p_reward_id:rewardId,p_category_id:categoryId,p_nominee_id:nomineeId});
-  if(error){status.textContent='Não foi possível utilizar o voucher: '+error.message;console.error('Loyalty redemption:',error);button.disabled=false;return}
+  if(error){status.textContent='Não foi possível utilizar o voucher: '+error.message;console.error('Loyalty redemption:',error);button.disabled=votingClosed();return}
   status.textContent='Voucher utilizado! Foram atribuídos 3 votos grátis ao nomeado escolhido.';
   await loadAccountHistory();
   if(data?.success)refreshCategoryResults().catch(()=>{});
@@ -268,8 +272,8 @@
   $('notifications-mark-read')?.addEventListener('click',markAccountNotificationsRead);
   $('account-followed-list')?.addEventListener('click',e=>{const id=e.target.closest('[data-unfollow]')?.dataset.unfollow;if(id)toggleFollowNominee(id,e.target.closest('[data-unfollow]'))});
   $('follow-filter')?.addEventListener('click',()=>{followOnly=!followOnly;$('follow-filter').classList.toggle('is-active',followOnly);$('follow-filter').textContent=followOnly?'A MOSTRAR: A SEGUIR':'FILTRAR: A SEGUIR';render()});
-  $('account-loyalty-reward')?.addEventListener('change',()=>{const b=$('account-loyalty-redeem');if(b)b.disabled=!$('account-loyalty-reward').value||!$('account-loyalty-nominee').value});
-  $('account-loyalty-nominee')?.addEventListener('change',()=>{const b=$('account-loyalty-redeem');if(b)b.disabled=!$('account-loyalty-reward').value||!$('account-loyalty-nominee').value});
+  $('account-loyalty-reward')?.addEventListener('change',()=>{const b=$('account-loyalty-redeem');if(b)b.disabled=votingClosed()||!$('account-loyalty-reward').value||!$('account-loyalty-nominee').value});
+  $('account-loyalty-nominee')?.addEventListener('change',()=>{const b=$('account-loyalty-redeem');if(b)b.disabled=votingClosed()||!$('account-loyalty-reward').value||!$('account-loyalty-nominee').value});
   $('account-logout')?.addEventListener('click',async()=>{
    const {error}=await sb.auth.signOut();
    if(error){status.textContent=error.message;return}
@@ -300,6 +304,19 @@
   host.appendChild(card);
  }
 
+ function syncVotingClosure(){
+  if(!votingClosed())return;
+  document.body.classList.add('awards-voting-closed');
+  const status=$('public-voting-status');if(status)status.textContent='VOTAÇÃO ENCERRADA';
+  const noticeTitle=$('public-vote-notice-title');if(noticeTitle)noticeTitle.textContent='Votação encerrada';
+  const noticeCopy=$('public-vote-notice-copy');if(noticeCopy)noticeCopy.textContent='Obrigado por fazeres parte desta edição. Já não são aceites novas submissões nem vouchers.';
+  const noticeTag=$('public-vote-notice-tag');if(noticeTag)noticeTag.textContent='VOTAÇÃO ENCERRADA';
+  const guide=$('voting-info');if(guide)guide.hidden=true;
+  document.querySelectorAll('.nominee-vote-button').forEach(button=>{button.disabled=true;button.textContent='ENCERRADO'});
+  const redeem=$('account-loyalty-redeem');if(redeem)redeem.disabled=true;
+  const send=$('submit-vote');if(send)send.disabled=true;
+  if(modal&&!modal.hidden){const formStatus=$('vote-submit-status');if(formStatus)formStatus.textContent=CLOSED_MESSAGE;}
+ }
  function renderOverallRanking(){
   const top=$('overall-top-grid'),body=$('overall-ranking-body'),full=$('overall-full-ranking'),total=$('total-votes');
   if(total)total.textContent=voteCounts?[...voteCounts.values()].reduce((sum,votes)=>sum+votes,0).toLocaleString('pt-PT'):'—';
@@ -342,12 +359,12 @@
   if(available)ranked.sort((a,b)=>b.votes-a.votes||a.person.name.localeCompare(b.person.name,'pt'));
   const items=ranked.map((item,index)=>({...item,position:index+1})).filter(({person})=>!q||slug(person.name).includes(q)||slug(cat.title).includes(q));
   const visibleItems=followOnly?items.filter(({person})=>followedNomineeIds.has(person.id)):items;grid.innerHTML='';
-  visibleItems.forEach(({person:p,votes:confirmedVotes,position})=>{const card=document.createElement('article');card.className='nominee-card ranking-card';const star=document.createElement('span');star.className='nominee-star';star.textContent='✦';const url=imageUrl(p.image_path);if(url){const img=document.createElement('img');img.className='nominee-photo';img.src=url;img.alt='Fotografia de '+p.name;img.loading='lazy';img.onerror=()=>img.remove();card.appendChild(img)}const name=document.createElement('div');name.className='nominee-name';name.textContent=p.name;const follow=document.createElement('button');follow.className='nominee-follow-button'+(followedNomineeIds.has(p.id)?' is-following':'');follow.type='button';follow.textContent=followedNomineeIds.has(p.id)?'A SEGUIR ✓':'＋ SEGUIR';follow.setAttribute('aria-pressed',String(followedNomineeIds.has(p.id)));follow.addEventListener('click',()=>toggleFollowNominee(p.id,follow));const vote=document.createElement('button');vote.className='nominee-vote-button';vote.type='button';vote.textContent='VOTAR';vote.addEventListener('click',()=>openVote(cat,p));const tally=document.createElement('div');tally.className='nominee-votes';const total=document.createElement('strong');total.textContent=confirmedVotes===null?'—':confirmedVotes.toLocaleString('pt-PT');const label=document.createElement('span');label.textContent='VOTOS';tally.append(total,label);if(available){const rank=document.createElement('div');rank.className='nominee-index';rank.textContent='#'+String(position).padStart(2,'0');card.prepend(rank)}card.append(star,name,tally,follow,vote);grid.appendChild(card)});
+  visibleItems.forEach(({person:p,votes:confirmedVotes,position})=>{const card=document.createElement('article');card.className='nominee-card ranking-card';const star=document.createElement('span');star.className='nominee-star';star.textContent='✦';const url=imageUrl(p.image_path);if(url){const img=document.createElement('img');img.className='nominee-photo';img.src=url;img.alt='Fotografia de '+p.name;img.loading='lazy';img.onerror=()=>img.remove();card.appendChild(img)}const name=document.createElement('div');name.className='nominee-name';name.textContent=p.name;const follow=document.createElement('button');follow.className='nominee-follow-button'+(followedNomineeIds.has(p.id)?' is-following':'');follow.type='button';follow.textContent=followedNomineeIds.has(p.id)?'A SEGUIR ✓':'＋ SEGUIR';follow.setAttribute('aria-pressed',String(followedNomineeIds.has(p.id)));follow.addEventListener('click',()=>toggleFollowNominee(p.id,follow));const vote=document.createElement('button');vote.className='nominee-vote-button';vote.type='button';vote.textContent=votingClosed()?'ENCERRADO':'VOTAR';vote.disabled=votingClosed();vote.addEventListener('click',()=>openVote(cat,p));const tally=document.createElement('div');tally.className='nominee-votes';const total=document.createElement('strong');total.textContent=confirmedVotes===null?'—':confirmedVotes.toLocaleString('pt-PT');const label=document.createElement('span');label.textContent='VOTOS';tally.append(total,label);if(available){const rank=document.createElement('div');rank.className='nominee-index';rank.textContent='#'+String(position).padStart(2,'0');card.prepend(rank)}card.append(star,name,tally,follow,vote);grid.appendChild(card)});
   count.textContent=visibleItems.length+(followOnly?' A SEGUIR':' NOMEADOS');empty.hidden=visibleItems.length!==0;if(followOnly&&visibleItems.length===0)empty.textContent='Ainda não segues nomeados nesta categoria.';else empty.textContent='Não encontrámos resultados. Experimenta outra pesquisa.';visible.textContent=String(categories.length).padStart(2,'0');renderTabs();
  }
  async function submitVote(){
   const button=$('submit-vote'),status=$('vote-submit-status'),file=$('payment-proof').files[0],email=$('voter-email').value.trim(),payerName=$('payer-name').value.trim(),transaction=$('transaction-reference').value.trim();
-  if(Date.now()>=new Date('2026-12-27T23:59:59+00:00').getTime()){status.textContent='A votação encerrou a 27 de Dezembro de 2026. Já não são aceites novas submissões.';button.disabled=true;return}
+  if(votingClosed()){status.textContent=CLOSED_MESSAGE;button.disabled=true;syncVotingClosure();return}
   const quantity=Math.max(1,Math.min(1000,parseInt(qty.value,10)||1)),paypal=method.value==='paypal',revolut=method.value==='revolut',mbway=method.value==='mbway',manualEuro=revolut||mbway,total=priceFor(quantity,paypal||manualEuro);
   if(!sb||!selected.nomineeId){status.textContent='Não foi possível ligar à votação. Actualiza a página e tenta novamente.';return}
   if(manualEuro){if(!payerName){status.textContent='Introduz o nome de quem fez o pagamento.';return}}else if(!email||!$('voter-email').checkValidity()){status.textContent='Introduz um email válido.';return}
@@ -364,13 +381,14 @@
    proofPath=selected.nomineeId+'/'+unique+'.'+ext;
    const uploaded=await sb.storage.from('payment-proofs').upload(proofPath,file,{upsert:false,contentType:file.type});
    if(uploaded.error)throw new Error('Falha no envio do comprovativo para o armazenamento: '+uploaded.error.message);
+   if(votingClosed()){await sb.storage.from('payment-proofs').remove([proofPath]);throw new Error(CLOSED_MESSAGE);}
    const payload={category_id:selected.categoryId,nominee_id:selected.nomineeId,user_id:currentUser?.id||null,quantity,payment_method:mbway?'mbway':revolut?'revolut':paypal?'paypal':'multicaixa_express',currency:(paypal||manualEuro)?'EUR':'AOA',amount:total,payment_reference:ref.textContent,transaction_reference:submittedTransaction,voter_email:email||null,payer_name:manualEuro?payerName:null,proof_path:proofPath,status:'pending'};
    const saved=await sb.from('vote_submissions').insert(payload);
    if(saved.error){await sb.storage.from('payment-proofs').remove([proofPath]);throw new Error('O ficheiro foi enviado, mas a base de dados recusou a submissão: '+saved.error.message);}
    status.textContent='Submissão recebida! O teu voto está pendente de validação do pagamento. Ainda não foi contado.';
    button.textContent='SUBMISSÃO RECEBIDA';
-   setTimeout(()=>{closeVote();button.disabled=false;button.textContent='ENVIAR VOTO E COMPROVATIVO'},3500);
-  }catch(error){console.error('Vote submission failed',error);status.textContent='Não foi possível registar. '+(error.message||'Tenta novamente ou contacta a organização.');button.disabled=false}
+   setTimeout(()=>{closeVote();button.disabled=votingClosed();button.textContent='ENVIAR VOTO E COMPROVATIVO'},3500);
+  }catch(error){console.error('Vote submission failed',error);status.textContent='Não foi possível registar. '+(error.message||'Tenta novamente ou contacta a organização.');button.disabled=votingClosed();if(votingClosed())syncVotingClosure()}
  }
  search.addEventListener('input',render);document.querySelector('.menu-toggle').addEventListener('click',()=>document.querySelector('.topbar').classList.toggle('nav-open'));$('close-vote').addEventListener('click',closeVote);$('cancel-vote').addEventListener('click',closeVote);modal.addEventListener('click',e=>{if(e.target===modal)closeVote()});qty.addEventListener('input',updatePayment);qty.addEventListener('change',updatePayment);if(bulkOffer)bulkOffer.addEventListener('click',()=>{if(bulkPicker&&bulkPicker.hidden){qty.value=10;}else if(Number(qty.value)<10||Number(qty.value)>50||Number(qty.value)%10!==0){qty.value=10;}updatePayment();if(bulkPicker)bulkPicker.hidden=false;});
  if(bulkPackCount)bulkPackCount.addEventListener('change',()=>{qty.value=Number(bulkPackCount.value)*10;updatePayment();});if(blackFridayOffer)blackFridayOffer.addEventListener('click',()=>{if(!blackFridayActive())return;qty.value=100;updatePayment()});method.addEventListener('input',updatePayment);method.addEventListener('change',updatePayment);method.addEventListener('click',updatePayment);$('submit-vote').addEventListener('click',submitVote);
@@ -378,6 +396,7 @@
 
  initAccount().catch(error=>console.error('Account initialisation failed:',error));
  updateBlackFridayTimer();setInterval(updateBlackFridayTimer,1000);
+ syncVotingClosure();window.setInterval(syncVotingClosure,1000);
  fallbackData();render();
  loadLiveData().then(async()=>{render();renderAccountLoyaltyNominees();renderFollowedNominees();await refreshCategoryResults()}).catch(e=>{console.error('Live Supabase data unavailable; keeping nominee list visible.',e);render()});
  window.setInterval(refreshCategoryResults,10000);
